@@ -6,13 +6,20 @@ Command lines can hold passwords, so a finding names the program only. The full 
 from collections import Counter
 
 from .. import config as c
-from ..claims import count, times
+from ..claims import count
+from ..claims import times as all_times
 from ..models import Claim, in_words
 from ..parsers.windows import base
 from .links import log_name, seconds
+from .patterns import account
 
 
-def build(stories, waves, actions, gaps, network, short, checked):
+def times(group):
+    """One time per second, because many lines here share one."""
+    return all_times(list({a.when.replace(microsecond=0): a for a in group}.values()))
+
+
+def build(stories, waves, patterns, actions, gaps, network, short, checked):
     claims = []
 
     def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None):
@@ -35,12 +42,14 @@ def build(stories, waves, actions, gaps, network, short, checked):
 
     for wave in waves:
         _guessing(add, wave, actions, short)
+    for p in patterns:
+        {"spraying": _spraying, "tickets": _tickets, "shares": _shares}[p.kind](add, p, actions, short, logs_of)
     for s in stories:
         _entry(add, s, network, short, logs_of, checked)
         _work(add, s, short, logs_of)
         _impact(add, s, actions, short)
-    if stories or waves:
-        near = _nearby(stories, waves, gaps, network)
+    if stories or waves or patterns:
+        near = _nearby(stories, [*waves, *(p.group for p in patterns)], gaps, network)
         if near:
             add("impact", f"Whether anyone removed log lines. {count(len(near), 'evidence gap')} in this period, but each line was deleted or "
                           "never logged, or left out of this file, and the logs cannot tell which.", proven=False, extra_gaps=near)
@@ -54,7 +63,7 @@ def build(stories, waves, actions, gaps, network, short, checked):
 def _guessing(add, wave, actions, short):
     users, hosts = sorted({a.user or "unknown" for a in wave}), sorted({short[a.host] for a in wave})
     against = in_words(users) if len(users) <= 3 else f"{len(users):,} accounts"
-    add("entry", f"Password guessing: {len(wave):,} failed logins against {against} on {in_words(hosts)} {times(wave)}.", [a.lines for a in wave],
+    add("entry", f"Password guessing: {len(wave):,} failed logins against {against} recorded on {in_words(hosts)} {times(wave)}.", [a.lines for a in wave],
         "Far more failures in a short time than normal use.", "guessing", review=False, attack=["T1110"])
     ips = {a.ip for a in wave if a.ip}
     worked = [a for a in actions if a.login_result == "login_ok" and a.user in users and a.ip in ips
@@ -65,6 +74,52 @@ def _guessing(add, wave, actions, short):
             "Linked by account, address and time only. It could be the real user.", review=False, attack=["T1110"])
     else:
         add("entry", "Whether any of these guesses worked. No login could be linked to them.", proven=False, review=False)
+
+
+def _spraying(add, p, actions, short, logs_of):
+    tried = {account(a.user) for a in p.group}
+    items = [a.lines for a in p.group]
+    add("entry", f"Password spraying: {len(items):,} failed logins on {len(tried):,} accounts from {p.source} {times(p.group)}.", items,
+        f"More accounts than one person has, with few tries on each. Recorded in {logs_of(items)}.", "spraying", review=False, attack=["T1110.003"])
+    worked = [a for a in actions if a.login_result == "login_ok" and a.source == p.source and account(a.user) in tried
+              and 0 <= seconds(p.group[0], a) and seconds(p.group[-1], a) <= c.FAILURE_WINDOW_S]
+    if worked:
+        names = list(dict.fromkeys(a.user for a in worked))
+        shown = in_words(names) if len(names) <= c.MANY_LISTED else f"{len(names):,} accounts"
+        add("entry", f"{count(len(worked), 'login')} from the same source worked during or soon after, as {shown}.", [a.lines for a in worked],
+            "Linked by account, source and time only. It could be the real user.", review=False, attack=["T1110.003"])
+    else:
+        add("entry", "Whether any of these passwords worked. No login from the same source could be linked to them.", proven=False, review=False)
+
+
+def _names_of(values):
+    names = list(dict.fromkeys(values))
+    return in_words(names) if len(names) <= c.MANY_LISTED else f"{', '.join(names[:c.MANY_LISTED])} and {len(names) - c.MANY_LISTED:,} more"
+
+
+def _came_from(add, p, what, review):
+    if p.source:
+        add("entry", f"{what} came from {p.source}.", [[*a.lines, *a.network] for a in p.group], "Rated by the line with the fewest logs behind it.", review=review)
+    else:
+        add("entry", f"Which computer {what[0].lower()}{what[1:]} came from. The lines name none, or more than one.", proven=False, review=review)
+
+
+def _tickets(add, p, actions, short, logs_of):
+    services = _names_of(a.first.object for a in p.group)
+    n = len({account(a.first.object) for a in p.group})
+    add("action", f"{p.user.partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts {times(p.group)}: {services}.", [a.lines for a in p.group],
+        "This is how Kerberoasting starts: the password of a service can be guessed from such a ticket. Old programs also ask for them.",
+        "tickets", review=False, attack=["T1558.003"])
+    _came_from(add, p, "The ticket requests", False)
+    add("impact", "Whether the tickets were used to guess the passwords of these services. That happens outside these logs.", proven=False, review=False)
+
+
+def _shares(add, p, actions, short, logs_of):
+    hosts = list(dict.fromkeys(short[a.host] for a in p.group))
+    add("action", f"{p.user} opened shares on {len(hosts):,} computers {times(p.group)}: {_names_of(hosts)}.", [a.lines for a in p.group],
+        "Looking for shared folders looks like this. So do backups and administrators at work.", "shares")
+    _came_from(add, p, "The share connections", True)
+    add("impact", "Whether anything was copied from these shares. Opening a share does not show it.", proven=False)
 
 
 def _entry(add, s, network, short, logs_of, checked):

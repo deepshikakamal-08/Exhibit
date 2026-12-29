@@ -34,6 +34,9 @@ SHARE_COMPUTERS = 3          # normal is one file server, sometimes two. Shares 
 SHARE_WINDOW_S = 2 * 60      # a tool needs seconds. A person who opens folders by hand is slower
 POINTS_REMOTE_PROGRAM = 25
 POINTS_NEW_ACCOUNT = 35
+POINTS_SPRAYING = 45
+POINTS_TICKETS = 45
+POINTS_SHARES = 35
 
 LOCAL_ZONE = timezone(timedelta(hours=5, minutes=30))  # auth.log has no zone, we assume IST
 

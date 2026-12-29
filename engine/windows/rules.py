@@ -1,4 +1,4 @@
-"""The two rules for Windows event files, plus the password guessing rule of the exam portal, unchanged.
+"""Two rules about what follows a login, plus the password guessing rule of the exam portal, unchanged. patterns.py holds the others.
 
 1. A program started right after a remote login, in that login's own session.
 2. A new account was created.
@@ -8,9 +8,9 @@ from dataclasses import dataclass, field
 
 from .. import config as c
 from .. import guessing
+from . import patterns
 from .links import is_remote, seconds
-
-SERVICE_ACCOUNTS = {"system", "local service", "network service", "anonymous logon"}
+from .patterns import is_person
 
 
 @dataclass
@@ -30,18 +30,22 @@ class Story:
         return sorted([*self.logins, *self.programs, *self.accounts], key=lambda a: a.when)
 
 
-def _is_person(user):
-    """Computers and Windows itself log in to each other all day."""
-    return bool(user) and not user.endswith("$") and user.lower() not in SERVICE_ACCOUNTS
-
-
 def _sessions(login):
     return {(login.host, s) for s in (login.first.session, login.first.other_session) if s}
 
 
 def find(actions, network):
-    """Marks actions and returns (stories, waves of password guessing)."""
-    waves = guessing.find([a for a in actions if a.kind == "login"])
+    """Marks actions and returns (stories, waves of password guessing, patterns)."""
+    found = patterns.find(actions, network)
+    how = {"spraying": ("guessing", c.POINTS_SPRAYING, "One source failed on many accounts, with few tries on each"),
+           "tickets": ("attack", c.POINTS_TICKETS, "One account asked for weakly encrypted tickets of several services"),
+           "shares": ("review", c.POINTS_SHARES, "One account opened shares on several computers")}
+    for p in found:
+        for a in p.group:
+            _mark(a, *how[p.kind])
+    sprayed = {id(a) for p in found if p.kind == "spraying" for a in p.group}
+    waves = guessing.find([a for a in actions if a.kind in ("login", "check")])
+    waves = [w for w in waves if not all(id(a) in sprayed for a in w)]  # already told as spraying
     for wave in waves:
         for a in wave:
             _mark(a, "guessing", c.POINTS_FAILED + c.POINTS_MASS_GUESSING, f"One of {len(wave):,} failed logins in a wave of password guessing")
@@ -70,7 +74,7 @@ def find(actions, network):
         login, by_time = session_of(a), False
         if login and not -c.SAME_ACTION_S <= seconds(login, a) <= c.RIGHT_AFTER_S:
             continue
-        if not login and _is_person(a.user):
+        if not login and is_person(a.user):
             login = next((x for x in reversed(remote) if x.host == a.host and (x.user or "").lower() == a.user.lower()
                           and 0 <= seconds(x, a) <= c.SAME_USER_S), None)
             by_time = bool(login)
@@ -92,7 +96,7 @@ def find(actions, network):
         _mark(a, "review", c.POINTS_NEW_ACCOUNT, "A new account was created")
     for s in stories.values():
         s.logins.sort(key=lambda a: a.when)
-    return sorted(stories.values(), key=lambda s: (not s.accounts, s.group[0].when)), waves
+    return sorted(stories.values(), key=lambda s: (not s.accounts, s.group[0].when)), waves, found
 
 
 def _mark(action, verdict, points, why):

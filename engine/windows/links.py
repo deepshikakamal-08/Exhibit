@@ -4,9 +4,11 @@ Two logs of one computer, and logs of two computers, are different witnesses. Ev
 both lines hold (address and port, process number, logon number), and uses the time only to rule out a reused number.
 """
 import ipaddress
+from bisect import bisect_left
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
+from functools import lru_cache
 from statistics import median
 
 from .. import config as c
@@ -24,15 +26,16 @@ def log_name(channel):
 @dataclass
 class Action:
     """The lines about one login, program start, new account or connection."""
-    kind: str  # login | program | account | connection
+    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share
     host: str
     user: str | None
     when: object
     lines: list = field(default_factory=list)      # what shows the action itself
-    network: list = field(default_factory=list)    # logins only: the connection it came over, seen by either computer
+    network: list = field(default_factory=list)    # logins, tickets, shares: the connection it came over, seen by either computer
     touched: list = field(default_factory=list)    # programs only: file lines
     verdict: str | None = None                     # attack | review | guessing
     login_result: str | None = None
+    source: str | None = None                      # the computer it came from, or its address
 
     @property
     def first(self):
@@ -205,17 +208,103 @@ def _group(zones):
 
 # ---------- actions ----------
 
-def build(events, checked):
+def _source(e, network, short):
+    """Where a login, ticket or share came from: a computer in the file if the address or name fits one, else as written, or None."""
+    if e.src_ip and is_single(e.src_ip):
+        owner = network.owner(e.src_ip)
+        return short[owner] if owner else e.src_ip
+    if e.src_ip:  # its own loopback address
+        return short[e.host]
+    if e.workstation:
+        name = e.workstation.partition(".")[0].lower()
+        return next((s for s in short.values() if s.partition(".")[0].lower() == name), e.workstation)
+    return short[e.host] if e.program else None  # a program on this computer tried it
+
+
+def _may_be_one(a, b):
+    """The same source, or an address and a name that nothing in the file ties to different computers."""
+    return a is not None and b is not None and (a == b or is_address(a) != is_address(b))
+
+
+@lru_cache(maxsize=10_000)
+def is_address(source):
+    try:
+        return bool(ipaddress.ip_address(source))
+    except ValueError:
+        return False
+
+
+def _neighbours(tries, check):
+    """The last try before the check and the first one after it that may be the same try. Looking at neighbours only keeps a flood fast."""
+    middle = bisect_left(tries, check.when, key=lambda a: a.when)
+    for steps in (range(middle - 1, -1, -1), range(middle, len(tries))):
+        for i in steps:
+            if abs(seconds(tries[i], check)) > c.SAME_ACTION_S:
+                break
+            if _may_be_one(tries[i].source, check.source):
+                yield i
+                break
+
+
+def _join_checks(logins, checks):
+    """Event 4776 on the domain controller and event 4625 on the computer that was tried are one try:
+    same account, at most 2 seconds apart, and no other source. One line may give the source as an address and the other as a name."""
+    waiting = defaultdict(lambda: defaultdict(list))  # account -> computer -> its failed logins in time order, not joined yet
+    for a in sorted(logins, key=lambda a: a.when):
+        if a.login_result == "login_failed":
+            waiting[(a.user or "").lower()][a.host].append(a)
+    left = []
+    for check in checks:
+        near = [(host, i) for host, tries in waiting[(check.user or "").lower()].items() if host != check.host for i in _neighbours(tries, check)]
+        if near:
+            host, i = min(near, key=lambda x: abs(seconds(waiting[check.user.lower()][x[0]][x[1]], check)))
+            waiting[check.user.lower()][host].pop(i).lines.append(check.first)
+        else:
+            left.append(check)
+    return left
+
+
+def _shares(events, network, short, checked):
+    """Events 5140 and 5145 about one opening. A share used for thousands of files is one action every 2 seconds."""
+    last, actions = {}, []
+    for e in events:
+        if e.action != "share":
+            continue
+        name = (e.object or "").upper()
+        key = (e.host, (e.user or "").lower(), e.src_ip, name)
+        a = last.get(key)
+        if a and seconds(a, e) <= c.SAME_ACTION_S:
+            same = next((x for x in a.lines if x.event_id == e.event_id), None)
+            if not same:
+                a.lines.append(e)
+                continue
+            if name != "IPC$" or same.detail == e.detail:
+                continue
+        a = last[key] = Action("share", e.host, e.user, e.when, [e], source=_source(e, network, short))
+        a.network = network.of_login(a, checked)
+        actions.append(a)
+    return actions
+
+
+def build(events, checked, short):
     """Returns (actions in time order, network). events: in time order, clocks corrected."""
     network = Network(events)
     actions = same_program(events)
+    logins, checks = [], []
     for e in events:
-        if e.action in ("login_ok", "login_failed"):
-            login = Action("login", e.host, e.user, e.when, [e], login_result=e.action)
-            login.network = network.of_login(login, checked)
-            actions.append(login)
+        if e.event_id == 4776 and e.action in ("password_ok", "login_failed"):
+            failed = e.action == "login_failed"
+            checks.append(Action("login" if failed else "check", e.host, e.user, e.when, [e], login_result="login_failed" if failed else "login_ok",
+                                 source=_source(e, network, short)))
+        elif e.action in ("login_ok", "login_failed", "ticket"):
+            a = Action("ticket" if e.action == "ticket" else "login", e.host, e.user, e.when, [e], source=_source(e, network, short),
+                       login_result=None if e.action == "ticket" else e.action)
+            a.network = network.of_login(a, checked)
+            (actions if e.action == "ticket" else logins).append(a)
         elif e.action == "account_created":
             actions.append(Action("account", e.host, e.user, e.when, [e]))
+    actions += [*logins, *_join_checks(logins, [a for a in checks if a.kind == "login"]), *(a for a in checks if a.kind == "check")]
+    actions += _shares(events, network, short, checked)
     return sorted(actions, key=lambda a: (a.when, a.first.line)), network
 
 

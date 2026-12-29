@@ -1,7 +1,7 @@
 """Windows event files: one JSON object per line, as written by common collectors (NXLog and others).
 
 One file holds many logs from several computers, so this parser is not in PARSERS and such a file is investigated
-on its own (engine/windows). Nine kinds of event are read. Every other line is counted by kind, never dropped silently.
+on its own (engine/windows). Thirteen kinds of event are read. Every other line is counted by kind, never dropped silently.
 """
 import ipaddress
 import json
@@ -19,6 +19,8 @@ SOURCE = "windows"
 SECURITY, SYSMON = "security", "microsoft-windows-sysmon/operational"
 READ = {(SECURITY, 4624): ("auth", "login_ok"), (SECURITY, 4625): ("auth", "login_failed"),
         (SECURITY, 4720): ("auth", "account_created"),
+        (SECURITY, 4776): ("auth", "password_check"), (SECURITY, 4769): ("auth", "ticket"),
+        (SECURITY, 5140): ("file", "share"), (SECURITY, 5145): ("file", "share"),
         (SECURITY, 4688): ("process", "run"), (SYSMON, 1): ("process", "run"),
         (SECURITY, 5156): ("network", "connection"), (SYSMON, 3): ("network", "connection"),
         (SECURITY, 4663): ("file", "access"), (SYSMON, 11): ("file", "create")}
@@ -36,6 +38,10 @@ class WindowsEvent(Event):
     program: str | None = None       # full path
     dst_port: int | None = None
     outbound: bool | None = None
+    workstation: str | None = None   # the computer a login came from, as that computer calls itself
+    status: int | None = None        # why it failed. 0 is success
+    encryption: int | None = None    # of a service ticket
+    detail: str | None = None        # the file or pipe opened in a share
 
     @property
     def ends(self):
@@ -95,6 +101,11 @@ def _user(value):
     return value.rpartition("\\")[2] if value else None
 
 
+def _workstation(row, name):
+    value = _text(row, name)
+    return value.lstrip("\\") or None if value else None
+
+
 def _session(row, *names):
     """Logon number 0 means "none"."""
     number = next((n for n in (_number(row.get(name)) for name in names) if n), None)
@@ -119,7 +130,18 @@ def _fields(row, channel, number):
     if number in (4624, 4625):
         return {"user": _text(row, "TargetUserName"), "session": _session(row, "TargetLogonId"),
                 "other_session": _session(row, "TargetLinkedLogonId"), "logon_type": _number(row.get("LogonType")),
-                "src_ip": _ip(row.get("IpAddress")), "port": _number(row.get("IpPort")) or None}
+                "src_ip": _ip(row.get("IpAddress")), "port": _number(row.get("IpPort")) or None, "workstation": _workstation(row, "WorkstationName"),
+                "program": _text(row, "ProcessName"), "status": _number(row.get("SubStatus")) or _number(row.get("Status"))}
+    if number == 4776:  # a domain controller, or the computer itself, checked a password for the computer named in the line
+        status = _number(row.get("Status"))
+        return {"user": _text(row, "TargetUserName"), "workstation": _workstation(row, "Workstation"), "status": status,
+                "action": "password_ok" if status == 0 else "login_failed"}
+    if number == 4769:
+        return {"user": _text(row, "TargetUserName"), "object": _text(row, "ServiceName"), "encryption": _number(row.get("TicketEncryptionType")),
+                "status": _number(row.get("Status")), "src_ip": _ip(row.get("IpAddress")), "port": _number(row.get("IpPort")) or None}
+    if number in (5140, 5145):
+        return {"user": _text(row, "SubjectUserName"), "session": _session(row, "SubjectLogonId"), "object": (_text(row, "ShareName") or "").rpartition("\\")[2] or None,
+                "detail": _text(row, "RelativeTargetName"), "src_ip": _ip(row.get("IpAddress")), "port": _number(row.get("IpPort")) or None}
     if number == 4720:
         return {"user": _text(row, "SubjectUserName"), "session": _session(row, "SubjectLogonId"), "object": _text(row, "TargetUserName")}
     if number == 4688:
@@ -240,8 +262,8 @@ def _event(name, line, zone):
     # Sysmon writes the time of the event itself in UTC, to the millisecond
     when = channel == SYSMON and _utc(line.row.get("UtcTime")) or when_of(line, zone)
     return WindowsEvent(id=f"win-{line.number}", source=source, raw_time=line.raw_time, when=when, file=name, line=line.number, raw=line.raw,
-                        host=line.host, record_no=line.record_no, action=action, channel=line.channel, event_id=line.event_id,
-                        **_fields(line.row, channel, line.event_id))
+                        host=line.host, record_no=line.record_no, channel=line.channel, event_id=line.event_id,
+                        **{"action": action, **_fields(line.row, channel, line.event_id)})
 
 
 def bare_event(name, line, zone):

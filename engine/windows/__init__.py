@@ -3,6 +3,7 @@
   parsers/windows.py  lines to events, and a count of every kind that is not read
   links.py            clocks of the computers, and lines that belong together
   rules.py            two general rules, and the password guessing rule of the exam portal
+  patterns.py         password spraying, Kerberoasting and share discovery
   findings.py         the facts with their proof labels
 The result has the same shape as an exam portal case, plus "kind": "windows".
 """
@@ -16,6 +17,7 @@ from ..claims import count
 from ..models import iso
 from ..parsers import windows as parser
 from . import findings, links, rules
+from .patterns import account
 
 CAUSE = "The missing data was deleted, never logged, or left out of this file. The logs alone cannot tell which."
 
@@ -34,9 +36,9 @@ def steps(name, data):
     events.sort(key=lambda e: (e.when, e.line))
     yield "gaps", len(gaps)
 
-    actions, network = links.build(events, checked)
-    stories, waves = rules.find(actions, network)
-    claims = findings.build(stories, waves, actions, gaps, network, short, checked)
+    actions, network = links.build(events, checked, short)
+    stories, waves, patterns = rules.find(actions, network)
+    claims = findings.build(stories, waves, patterns, actions, gaps, network, short, checked)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find([_words(e) for e in events], [(name, b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
     yield "claims", len(claims)
@@ -52,7 +54,7 @@ def steps(name, data):
         "clocks": clocks,
         "events": [_shown(e, short, e.id in raw_wanted) for e in events],
         "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
-        "assessment": assess(stories, waves, events, report, ai_text, short),
+        "assessment": assess(stories, waves, patterns, events, report, ai_text, short),
         "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
@@ -128,12 +130,18 @@ def number_gaps(name, lines, zones, fixes, events, short):
 
 # ---------- assessment and what the screens need ----------
 
-def assess(stories, waves, events, report, ai_text, short):
-    """The same verdicts as for the exam portal. Only password guessing can make it "attack"."""
+def assess(stories, waves, patterns, events, report, ai_text, short):
+    """The same verdicts as for the exam portal. Only password guessing, password spraying and Kerberoasting make it "attack"."""
     reasons = []
     for wave in waves:
         users = {a.user for a in wave}
         reasons.append(f"{len(wave):,} failed logins against {count(len(users), 'account')} came close together.")
+    for p in patterns:
+        n = len({counted(a, p.kind) for a in p.group})
+        reasons.append({"spraying": f"Password spraying: {p.source} failed on {n:,} accounts, with few tries on each.",
+                        "tickets": f"Kerberoasting: {(p.user or '').partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts.",
+                        "shares": f"{p.user} opened shares on {n:,} computers."}[p.kind])
+    kinds = {p.kind for p in patterns}
     for s in stories:
         where = f"on {short[s.host]}"
         if s.programs:
@@ -142,23 +150,30 @@ def assess(stories, waves, events, report, ai_text, short):
         if s.accounts:
             reasons.append(f"{count(len(s.accounts), 'new account')} {'was' if len(s.accounts) == 1 else 'were'} created {where} by {s.user or 'an unknown account'}.")
     logins = [e for e in events if e.action == "login_ok"]
-    if waves:
-        verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program that repeats an old password can look the same."
-    elif stories:
+    if waves or kinds & {"spraying", "tickets"}:
+        verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program or an old system can look the same."
+    elif stories or patterns:
         verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
+        if "shares" in kinds:
+            note = "It may be a backup or an administrator at work. A person should check."
         if not any(e.action == "login_failed" for e in events):
             reasons.append("There is no failed login in this file, so no sign of password guessing.")
     elif not logins:
         verdict, note = "unknown", "Without login lines, programs and accounts cannot be linked to a remote login. This is not a clean result."
         reasons.append("This file holds no login that worked, so the main rule had nothing to check.")
     else:
-        verdict, note = "nothing", "This does not show that nothing happened. Only two rules look at these logs."
-        reasons.append("No remote login is followed by a program start, and no new account was created.")
+        verdict, note = "nothing", "This does not show that nothing happened. Only a few rules look at these logs."
+        reasons.append("No remote login is followed by a program start, no new account was created, and no spraying, Kerberoasting or share search was seen.")
     if ai_text:
         verdict = "review" if verdict == "nothing" else verdict
         reasons.append("Some log text looks like an instruction to an AI.")
     reasons.append(f"{report['events']:,} lines were read and judged. The other {report['other_events']:,} are of kinds Exhibit A does not read. They were only counted.")
     return {"verdict": verdict, "reasons": list(dict.fromkeys(reasons)), "note": note}
+
+
+def counted(a, kind):
+    """What a pattern counts: accounts, services or computers."""
+    return a.host if kind == "shares" else account(a.first.object if kind == "tickets" else a.user)
 
 
 def show_actions(actions, network, gaps, short):
@@ -167,13 +182,15 @@ def show_actions(actions, network, gaps, short):
     for g in gaps:
         for i in (g["after_event"], g["before_event"]):
             beside[i].append(g["id"])
-    text = {"login_ok": "{user} logged in to {host}", "login_failed": "Failed login as {user} on {host}", "program": "{user} started {program} on {host}",
+    text = {"login_ok": "{user} logged in to {host}", "login_failed": "Failed login as {user}, recorded on {host}",
+            "check": "The password of {user} was right, checked by {host}", "ticket": "{user} asked {host} for a ticket of {object}",
+            "share": "{user} opened the share {object} on {host}", "program": "{user} started {program} on {host}",
             "account": "{user} created the account {object} on {host}"}
     used, rows = set(), []
     for a in sorted(actions, key=lambda a: a.verdict is None):
         extra = [e for e in a.network if e.id not in used]
         used.update(e.id for e in extra)
-        what = text[a.login_result or a.kind].format(user=a.user or "Somebody", host=short[a.host], program=parser.base(a.first.program) or "a program",
+        what = text[a.kind if a.kind == "check" else a.login_result or a.kind].format(user=a.user or "Somebody", host=short[a.host], program=parser.base(a.first.program) or "a program",
                                                      object=a.first.object or "unknown")
         rows.append((a, [*a.lines, *extra], what))
     for same in network.by_ends.values():
@@ -196,7 +213,8 @@ def limitations(report, zones, clocks, short):
     if report["bad_lines"]:
         found.append(f"{count(len(report['bad_lines']), 'line')} could not be read.")
     return found + [
-        "Only two rules look at these logs: a program started right after a remote login, and a new account. Programs started by Windows itself for a remote user, "
+        "Only fixed rules look at these logs: a program right after a remote login, a new account, password guessing and spraying, Kerberoasting, and shares opened on "
+        "several computers. All look at short times, so the same done slowly is missed. Programs started by Windows itself for a remote user, "
         "such as a service, are missed.",
         "The Security log and the Sysmon log of one computer count as two logs, but whoever controls that computer controls both.",
         "Not every computer logs every kind of event, so a line missing from one log is not reported as a gap. Only skipped record numbers are.",

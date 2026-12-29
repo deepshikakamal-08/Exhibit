@@ -2,6 +2,8 @@
 
 The limits and the reasons for them are in engine/config.py. These tests were written before the rules.
 """
+import time
+
 import pytest
 from test_windows import IP, SYSMON, A, B, Log, claim, run
 
@@ -14,6 +16,10 @@ PEOPLE = ["ada", "ben", "cara", "dev", "eli", "fay", "gus", "hana", "ivo", "jun"
 
 
 class Lab(Log):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.add(B, "Security", 4624, 0, TargetUserName="zoe", TargetLogonId="0x5", LogonType=2, IpAddress="-", IpPort="-")  # an ordinary login
+
     def failed(self, second, user, host=B, ip=IP[A], status=WRONG, **more):
         """Event 4625 on the computer that was tried."""
         return self.login(second, host, user, ip, 0, "0x0", ok=False, SubStatus=status, Status="0xc000006d", **more)
@@ -146,6 +152,18 @@ def test_a_large_spray_is_told_once():
     for n in range(40):
         log.failed(n, f"person{n}")
     assert [x["topic"] for x in run(log)["claims"] if x["topic"] in ("spraying", "guessing")] == ["spraying"]
+
+
+def test_a_flood_of_failed_logins_stays_fast():
+    """Both computers record 8,000 tries on one account. Comparing every line with every other would take many minutes."""
+    log = Lab()
+    for n in range(8000):
+        log.failed(n * 0.05, "ada")
+        log.checked(n * 0.05, "ada")
+    start = time.perf_counter()
+    r = run(log)
+    assert time.perf_counter() - start < 30
+    assert r["assessment"]["verdict"] == "attack" and "8,000 failed logins" in claim(r, "Password guessing")["text"]
 
 
 # ---------- Kerberoasting ----------
