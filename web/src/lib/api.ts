@@ -1,4 +1,4 @@
-import type { Case, LiveLog, StepName } from "./types.ts";
+import type { Case, LiveLog, Report, StepName } from "./types.ts";
 
 const OLD_ENGINE = "The engine on this laptop is an older version. Stop it and start it again.";
 
@@ -47,6 +47,14 @@ export async function getCase(id: string): Promise<Case> {
   const result: Case = await (await request(`/cases/${encodeURIComponent(id)}`)).json();
   if (!result.actions || !result.lost_logs) throw new Error("It was made by an older version of the engine.");
   return result;
+}
+
+/** The engine writes it, with or without AI. It always comes back with a full report. */
+export async function writeReport(id: string): Promise<Report> {
+  const response = await fetch(`/cases/${encodeURIComponent(id)}/report`, { method: "POST" }).catch(() => null);
+  if (response?.status === 405) throw new Error(OLD_ENGINE);
+  if (!response?.ok) throw new Error("The report could not be written. Check that the engine is still running on this laptop, then try again.");
+  return response.json();
 }
 
 export async function liveStatus(): Promise<LiveLog[]> {

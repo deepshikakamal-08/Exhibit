@@ -20,7 +20,7 @@ export interface Gap {
 export interface Claim {
   id: string; stage: Stage; text: string; status: Status;
   evidence: string[]; gaps: string[]; attack_ids: string[]; why: string;
-  topic: string;   // guessing | login | view | edit | download, for the main facts
+  topic: string;   // guessing | login | view | edit | download, for the main facts. ai_text: text that looks like an instruction to an AI
   review: boolean; // about unusual activity that nothing marks as an attack
 }
 
@@ -38,7 +38,7 @@ export interface CaseFile {
 /** Lines the engine joined as one action. The board draws these links and no others. */
 export interface Action {
   id: string; kind: string | null; user: string | null; time_utc: string;
-  events: string[]; gaps: string[]; network_by_time_only: boolean;
+  result: string | null; events: string[]; gaps: string[]; network_by_time_only: boolean;
   verdict: "guessing" | "attack" | "review" | null;
 }
 
@@ -62,4 +62,20 @@ export interface Assessment { verdict: "attack" | "review" | "nothing" | "unknow
 export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
+}
+
+/** One sentence of the report. Only `text` can come from the AI, everything else is the engine's. */
+export interface ReportLine {
+  id: string; text: string; by: "ai" | "template"; status: Status | Explanation["state"] | null;
+  claims: string[]; name: string; why: string; settle: string; evidence: string[]; gaps: string[]; attack_ids: string[];
+}
+export interface TimelineRow { time: string; text: string; evidence: string[]; missing: number }
+
+/** See engine/report/__init__.py. `offline` says why no AI was used. */
+export interface Report {
+  case: string; written: string; investigated: string; writer: "ai" | "template"; model: string | null; offline: string;
+  asked: number; kept: number; rejected: number; no_answer: number;
+  reasons: { text: string; count: number }[]; rejections: { text: string; why: string }[];
+  sections: Record<"summary" | "findings" | "explanations" | "not_proven", ReportLine[]>;
+  timeline: TimelineRow[]; limitations: string[]; files: Pick<CaseFile, "name" | "source" | "events" | "size" | "sha256" | "hash_ok">[];
 }

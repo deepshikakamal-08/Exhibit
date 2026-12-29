@@ -8,10 +8,10 @@ export interface Selection { title: string; status?: Status; why?: string; event
 
 interface Props {
   selection: Selection | null; events: Map<string, LogEvent>; current: Case; ref: Ref<HTMLElement>;
-  exhibits: Map<string, number>; onOpen: (s: Selection) => void; onBack?: () => void;
+  exhibits: Map<string, number>; onOpen: (s: Selection) => void; back?: { label: string; go: () => void };
 }
 
-export function Evidence({ selection, events, exhibits, current, ref, onOpen, onBack }: Props) {
+export function Evidence({ selection, events, exhibits, current, ref, onOpen, back }: Props) {
   if (!selection) return null;
   const lines = selection.events.map((id) => events.get(id)).filter((e) => e !== undefined);
   const gaps = current.gaps.filter((g) => selection.gaps.includes(g.id));
@@ -21,7 +21,7 @@ export function Evidence({ selection, events, exhibits, current, ref, onOpen, on
         <div className="flex flex-wrap items-center gap-4 border-b-2 border-ink p-5">
           <p className="min-w-0 flex-1 basis-80 text-xl font-bold [overflow-wrap:anywhere]">{selection.title}</p>
           {selection.status && <StatusLabel status={selection.status} />}
-          {onBack && <button type="button" onClick={onBack} className="min-h-11 border-2 border-ink px-4 text-lg font-bold hover:bg-paper">Back to the challenge</button>}
+          {back && <button type="button" onClick={back.go} className="min-h-11 border-2 border-ink px-4 text-lg font-bold hover:bg-paper">{back.label}</button>}
         </div>
         {selection.why && <p className="border-b border-rule p-5 text-lg">{selection.why}</p>}
         {lines.length === 0 && selection.status && (

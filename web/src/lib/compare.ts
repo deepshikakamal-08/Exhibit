@@ -14,7 +14,7 @@ export function claimKey(c: Claim): string {
     text = text.replace(/(,? \d+ times?)?,? at \d\d.*$/, "").replace("changed a mark", "changed marks");
   }
   return `${c.stage}|${text
-    .replace(/\b\d+ (failed login|time|evidence gap)s?\b/g, "# $1")
+    .replace(/\b\d+ (failed login|time|evidence gap|log line)s?\b/g, "# $1")
     .replace(/(# failed login from \S+) for: .*$/, "$1")
     .replace(/^# failed login using .* came from the same address/, "# failed login and a later login came from the same address")}`;
 }
@@ -54,6 +54,9 @@ export function headline(claims: Claim[], stage: Stage): Claim | undefined {
   return (stage === "entry" ? own.find((c) => c.status === "not_proven") : undefined) ?? own[0];
 }
 
+/** Text that looks like an instruction to an AI has a section of its own, whatever the assessment is. */
+export const aiText = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "ai_text");
+
 /** The cards tell one story. Next to a likely attack, unusual activity by others is shown in its own section. */
 export const onCards = (c: Case): Claim[] =>
-  c.claims.filter((x) => c.assessment.verdict !== "attack" || !x.review);
+  c.claims.filter((x) => x.topic !== "ai_text" && (c.assessment.verdict !== "attack" || !x.review));

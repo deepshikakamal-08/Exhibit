@@ -9,15 +9,16 @@ import { EvidenceBoard } from "../components/EvidenceBoard.tsx";
 import { Files } from "../components/Files.tsx";
 import { Gaps } from "../components/Gaps.tsx";
 import { Header } from "../components/Header.tsx";
+import { Report } from "../components/Report.tsx";
 import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
-import { AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict } from "../components/Verdict.tsx";
-import { getCase, investigate } from "../lib/api.ts";
+import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict } from "../components/Verdict.tsx";
+import { getCase, investigate, writeReport } from "../lib/api.ts";
 import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { numberExhibits } from "../lib/exhibits.ts";
 import { clear, load, save } from "../lib/session.ts";
-import type { Case, Counts } from "../lib/types.ts";
+import type { Case, Counts, Report as WrittenReport } from "../lib/types.ts";
 
 /** The same counts the engine reported while it worked. */
 const finalCounts = (c: Case): Counts => ({
@@ -37,6 +38,12 @@ export default function Page() {
   const [opened, setOpened] = useState(0);
   const [challenged, setChallenged] = useState<string | null>(null); // the claim being challenged
   const [asked, setAsked] = useState(0);
+  const [report, setReport] = useState<WrittenReport | null>(null);
+  const [writing, setWriting] = useState(false);
+  const [reportError, setReportError] = useState("");
+  const [toReport, setToReport] = useState(0);
+  const [cameFrom, setCameFrom] = useState<"report" | "challenge" | null>(null); // where an evidence link was pressed
+  const paper = useRef<HTMLElement>(null);
   const evidence = useRef<HTMLElement>(null);
   const panel = useRef<HTMLElement>(null);
 
@@ -44,6 +51,9 @@ export default function Page() {
     setPrevious(earlier);
     setJustBefore(before);
     setCurrent(result);
+    setReport(null); // a report belongs to one run
+    setReportError("");
+    setCameFrom(null);
     setChallenged(null); // claim ids belong to one run
     const first = headline(onCards(result), "entry");
     setSelected(first ? claimSelection(first) : null);
@@ -69,6 +79,8 @@ export default function Page() {
     setPrevious(null);
     setJustBefore(null);
     setSelected(null);
+    setReport(null);
+    setReportError("");
     setError("");
   }
 
@@ -87,10 +99,36 @@ export default function Page() {
     }
   }
 
-  function open(selection: Selection) {
+  async function writeUp() {
+    if (!current) return;
+    setWriting(true);
+    setReport(null);
+    setReportError("");
+    setToReport((n) => n + 1);
+    try {
+      const written = await writeReport(current.id);
+      if (shown.current === written.case) setReport(written); // not if another run was started meanwhile
+    } catch (problem) {
+      setReportError(problem instanceof Error ? problem.message : "The report could not be written.");
+    } finally {
+      setWriting(false);
+      setToReport((n) => n + 1);
+    }
+  }
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => { shown.current = current?.id; }, [current]);
+  useEffect(() => {
+    if (!toReport) return;
+    paper.current?.scrollIntoView({ block: "start" });
+    paper.current?.focus({ preventScroll: true });
+  }, [toReport]);
+
+  function open(selection: Selection, from: typeof cameFrom = null) {
+    setCameFrom(from);
     setSelected(selection);
     setOpened((n) => n + 1);
   }
+  const openHere = (selection: Selection) => open(selection);
   // Scroll only as far as needed, so the board stays in view when the evidence below it fits
   useEffect(() => {
     if (!opened) return;
@@ -118,7 +156,8 @@ export default function Page() {
 
   return (
     <div className="mx-auto min-h-screen max-w-[1360px] bg-paper px-4 pb-16 sm:px-8 lg:px-12 2xl:max-w-[1780px]">
-      <Header busy={busy} hasCase={!!current} onLive={() => run()} onUpload={run} onStartNew={startNew} />
+      <Header busy={busy} hasCase={!!current} onLive={() => run()} onUpload={run} onStartNew={startNew}
+        onReport={writeUp} writing={writing} />
       <main aria-busy={busy}>
         <div role="status" className="sr-only">{busy ? "Investigating" : current ? "Investigation finished" : ""}</div>
         {error && (
@@ -131,26 +170,31 @@ export default function Page() {
         {!current && <Start busy={busy} counts={counts} onLive={() => run()} />}
         {current && (
           <>
-            <div className="mt-6"><Steps compact counts={busy ? counts : finalCounts(current)} /></div>
-            <div className={`${busy ? "opacity-50" : ""} ${justBefore ? "" : "still"}`}>
+            <div className={`mt-6 ${report ? "print:hidden" : ""}`}><Steps compact counts={busy ? counts : finalCounts(current)} /></div>
+            <div className={`${busy ? "opacity-50" : ""} ${justBefore ? "" : "still"} ${report ? "print:hidden" : ""}`}>
               <LostLogs current={current} />
               <Assessment current={current} />
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}
-                selected={selected} onOpen={open} {...ask} />
-              <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={open} {...ask} />
+                selected={selected} onOpen={openHere} {...ask} />
+              <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
               {defence && accused && (
-                <ChallengePanel ref={panel} claim={accused} challenge={defence} events={events} onOpen={open} onClose={() => setChallenged(null)} />
+                <ChallengePanel ref={panel} claim={accused} challenge={defence} events={events} onOpen={(s) => open(s, "challenge")} onClose={() => setChallenged(null)} />
               )}
+              <AiText current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
               <EvidenceBoard key={`b-${current.id}`} current={current} before={justBefore} exhibits={exhibits}
-                selection={selected} onOpen={open} />
-              <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={open}
-                onBack={defence && (() => setAsked((n) => n + 1))} />
+                selection={selected} onOpen={openHere} />
+              <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={openHere}
+                back={cameFrom === "report" && report ? { label: "Back to the report", go: () => setToReport((n) => n + 1) }
+                  : cameFrom === "challenge" && defence ? { label: "Back to the challenge", go: () => setAsked((n) => n + 1) } : undefined} />
               {previous && <Changes key={current.id} before={previous} after={current} />}
-              <Gaps current={current} events={events} onOpen={open} />
-              <Timeline key={`t-${current.id}`} current={current} onOpen={open} />
+              <Gaps current={current} events={events} onOpen={openHere} />
+              <Timeline key={`t-${current.id}`} current={current} onOpen={openHere} />
               <ClockStrip clocks={current.clocks} />
               <Files current={current} />
             </div>
+            {(report || writing || reportError) && (
+              <Report ref={paper} report={report} error={reportError} current={current} events={events} onOpen={(s) => open(s, "report")} />
+            )}
           </>
         )}
       </main>

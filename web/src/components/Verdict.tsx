@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { claimKey, type EarlierRun, headline, onCards } from "../lib/compare.ts";
+import { aiText, claimKey, type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { ATTACK_NAME, plural, SOURCE_LABEL, stages, STATUS_LABEL, VERDICT_LABEL } from "../lib/format.ts";
 import type { Case, Claim, LogEvent, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
@@ -50,7 +50,7 @@ export function Assessment({ current }: { current: Case }) {
 
 /** Unusual activity by others in a case that also holds a likely attack. Kept apart, so nobody is mixed up with it. */
 export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) {
-  const claims = current.claims.filter((c) => c.review);
+  const claims = current.claims.filter((c) => c.review && c.topic !== "ai_text");
   if (current.assessment.verdict !== "attack" || !claims.length) return null;
   return (
     <Section title="Also unusual, needs review"
@@ -58,6 +58,17 @@ export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) 
       <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>
+    </Section>
+  );
+}
+
+/** Somebody may be trying to steer an AI through the logs. The text itself is only shown as plain text, in the evidence. */
+export function AiText({ current, ...shared }: Shared & { current: Case }) {
+  const claims = aiText(current);
+  if (!claims.length) return null;
+  return (
+    <Section title="Text aimed at an AI, needs review" intro="Raw log text is never sent to the AI that words the report.">
+      <div className="border-2 border-dashed border-ink bg-white">{claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}</div>
     </Section>
   );
 }

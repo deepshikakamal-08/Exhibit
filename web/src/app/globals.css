@@ -47,3 +47,12 @@ section:focus-visible { outline: none; } /* only scrolled to, never a control */
   .status-out { display: none; }
   .status-in { animation: none; }
 }
+
+/* Print view: only the report, in black on white */
+@page { size: A4; margin: 16mm 14mm; }
+@media print {
+  html, body { background: white; font-size: 12px; }
+  .report { border: 0; margin: 0; padding: 0; }
+  .report li, .report tr { break-inside: avoid; }
+  .report h3 { break-after: avoid; }
+}
