@@ -1,12 +1,12 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
-import { clockSentence, ist, istClock, istDay, SOURCE_LABEL } from "../lib/format.ts";
+import { clockLine, clockSentence, ist, istClock, istDay, plural, SOURCE_LABEL } from "../lib/format.ts";
 import type { Case, LogEvent, Source } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
 
 const LANE = 88, TOP = 56, R = 9;
-const LANE_NAME: Record<Source, string> = { auth: "Login", file: "File", process: "Program", network: "Network" };
+const LANE_NAME: Partial<Record<Source, string>> = { auth: "Login", file: "File", process: "Program", network: "Network" };
 const y = (s: Source) => TOP + LANES.indexOf(s) * LANE;
 const WINDOW = { attack: "Attack window", review: "Unusual activity", nothing: "Cited records", unknown: "Cited records" };
 const HEIGHT = TOP + 3 * LANE + 72;
@@ -39,6 +39,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
   const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock) : null), [current, box, width, whole, showClock]);
   const changed = useMemo(() => (before && !touched ? newlyMissing(before, current) : new Set<string>()), [before, current, touched]);
 
+  const windows = current.kind === "windows";
   const clock = current.clocks.find((c) => c.source === "network");
   const canShowClock = (clock?.status === "corrected" || clock?.status === "estimated") && clock.clock_fix_s !== 0;
   const tab = (value: boolean, label: string) => (
@@ -48,7 +49,8 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
 
   return (
     <Section title="Evidence board" intro={board && !board.hasAttack
-      ? "No record stands out, so every record is shown." : "Each column is one action, seen by up to four logs. Choose any mark to read it."}>
+      ? "No record stands out, so every record is shown."
+      : windows ? "Each column is one action. Records of all computers are drawn together, by what they are about. Choose any mark to read it." : "Each column is one action, seen by up to four logs. Choose any mark to read it."}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
         {board?.hasAttack && <div className="flex">{tab(false, WINDOW[current.assessment.verdict])}<span className="-ml-0.5">{tab(true, "All records")}</span></div>}
         {canShowClock && board?.hasAttack !== false ? (
@@ -59,7 +61,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
             </span>
             Show clock correction
           </button>
-        ) : <p className="text-lg">{clockSentence(clock)}.</p>}
+        ) : <p className="text-lg">{clockLine(current)}.</p>}
         {showClock && canShowClock && <p className="text-lg">{clockSentence(clock)}. Hollow marks show the logged time.</p>}
       </div>
 
@@ -67,10 +69,12 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
         <div className="relative border-r border-rule" style={{ height: HEIGHT }}>
           {LANES.map((s) => {
             const file = current.files.find((f) => f.source === s);
+            const read = windows ? current.events.filter((e) => e.source === s).length : 0;
             return (
               <p key={s} className="absolute left-3 -translate-y-1/2 leading-tight sm:left-4" style={{ top: y(s) }}>
                 <span className="block text-lg font-bold sm:text-xl">{LANE_NAME[s]}</span>
-                {file?.events ? <span className="hidden font-mono text-base text-soft sm:block sm:max-w-40 sm:truncate">{file.name}</span>
+                {windows ? <span className="block text-base text-soft">{plural(read, "record")}</span>
+                  : file?.events ? <span className="hidden font-mono text-base text-soft sm:block sm:max-w-40 sm:truncate">{file.name}</span>
                   : <span className="block font-bold text-red">No log</span>}
               </p>
             );

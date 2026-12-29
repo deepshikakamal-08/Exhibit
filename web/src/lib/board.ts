@@ -118,7 +118,7 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
   }
   // A skipped number is the same missing record when it sits in the same place. Otherwise it gets its own ring
   for (const g of current.gaps) {
-    if (g.kind !== "record_number") continue;
+    if (g.kind !== "record_number" || !LANES.includes(g.source)) continue;
     const known = ringAt.get(placeOf(g));
     if (known) {
       known.gaps.push(g.id);

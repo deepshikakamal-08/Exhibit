@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import { HOW_NOTICED, ist, SOURCE_LABEL } from "../lib/format.ts";
+import { HOW_NOTICED, ist, logName } from "../lib/format.ts";
 import type { Case, Gap, LogEvent, Status } from "../lib/types.ts";
 import { Section } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
@@ -72,7 +72,7 @@ function Line({ event: e, exhibit }: { event: LogEvent; exhibit?: number }) {
     <li className="border-b border-rule p-5 last:border-b-0">
       <p className="flex flex-wrap gap-x-4 font-bold">
         {exhibit && <span className="bg-ink px-2 text-paper">Exhibit {exhibit}</span>}
-        <span>{SOURCE_LABEL[e.source]}</span>
+        <span className="[overflow-wrap:anywhere]">{logName(e)}</span>
         <span className="[overflow-wrap:anywhere]">{e.file}, line {e.line}</span>
       </p>
       <pre className="mt-2 bg-paper p-3 font-mono text-base whitespace-pre-wrap [overflow-wrap:anywhere]">{e.raw}</pre>

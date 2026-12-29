@@ -28,6 +28,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
   const numbers = numberFindings(r);
   const checked = checkResult(r);
   const mixed = r.writer === "ai";
+  const windows = current.kind === "windows";
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4 border-b-4 border-ink pb-5">
@@ -52,7 +53,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
 
       <Part n={1} title="Summary"><ul className="space-y-4">{r.sections.summary.map((x) => <Line key={x.id} line={x} mixed={mixed} />)}</ul></Part>
 
-      <Part n={2} title="Timeline" note="Always written by fixed rules. Times are corrected for the firewall clock where it could be checked.">
+      <Part n={2} title="Timeline" note={`Always written by fixed rules. Times are corrected where ${windows ? "the clocks of the computers could be compared" : "the firewall clock could be checked"}.`}>
         {r.timeline.length === 0 ? <p className="text-lg">No unusual activity to list.</p> : (
           <ul className="border-t border-rule">
             {r.timeline.map((row, i) => (
@@ -86,7 +87,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
       </Part>
 
       <Part n={4} title="Innocent explanations" note="Fixed rules sort these. They never change a proof label.">
-        {r.sections.explanations.length === 0 && <p className="text-lg">No finding here needs one.</p>}
+        {r.sections.explanations.length === 0 && <p className="text-lg">{windows ? "Not worked out for Windows event files. Normal administration can look exactly the same." : "No finding here needs one."}</p>}
         {GROUPS.map(({ state, title }) => {
           const own = r.sections.explanations.filter((x) => x.status === state);
           return own.length > 0 && (

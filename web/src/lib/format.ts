@@ -1,11 +1,13 @@
-import type { Assessment, Clock, Gap, Source, Stage, Status } from "./types.ts";
+import type { Assessment, Case, Clock, Gap, Source, Stage, Status } from "./types.ts";
 
 export const STATUS_LABEL: Record<Status, string> = {
   corroborated: "Corroborated", single_source: "Single source", not_proven: "Not proven",
 };
 export const SOURCE_LABEL: Record<Source, string> = {
-  auth: "Login log", file: "File log", process: "Program log", network: "Firewall log",
+  auth: "Login log", file: "File log", process: "Program log", network: "Firewall log", other: "Other log", windows: "Windows event file",
 };
+/** Windows events say which log of which computer they are from. */
+export const logName = (x: { source: Source; log?: string }) => x.log ?? SOURCE_LABEL[x.source];
 /** Names as shown on attack.mitre.org, content v20.2. */
 export const ATTACK_NAME: Record<string, string> = {
   T1110: "Brute Force", "T1110.001": "Password Guessing", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
@@ -38,6 +40,15 @@ export const istDay = (ms: number) => day.format(ms);
 export const ist = (utc: string) => `${formatter.format(new Date(utc)).replace(",", "")} IST`;
 
 export const plural = (n: number, word: string) => `${n.toLocaleString("en-IN")} ${word}${n === 1 ? "" : "s"}`;
+
+/** The clock check of a case in one sentence. */
+export function clockLine(current: Case): string {
+  if (current.kind !== "windows") return clockSentence(current.clocks.find((c) => c.source === "network"));
+  const others = current.clocks.filter((c) => c.status !== "reference");
+  if (!others.length) return "Only one computer in this file, so there was no second clock to check";
+  const checked = others.filter((c) => c.status === "corrected").length;
+  return `Clocks of ${checked} of ${plural(others.length, "other computer")} checked against ${current.clocks.find((c) => c.status === "reference")?.host}`;
+}
 
 /** The firewall clock in one sentence, from real values only. */
 export function clockSentence(clock: Clock | undefined): string {

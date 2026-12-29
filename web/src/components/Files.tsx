@@ -18,6 +18,18 @@ export function Files({ current }: { current: Case }) {
                 {f.hash_ok ? "✓ Stored copy matches" : "✕ Stored copy has changed"}
               </span>
             </p>
+            {f.other_kinds && f.other_kinds.length > 0 && (
+              <details className="mt-2">
+                <summary className="min-h-11 cursor-pointer py-2 font-bold">
+                  {plural(f.other_events ?? 0, "more line")} of other kinds counted, not read
+                </summary>
+                <ul className="grid gap-x-8 lg:grid-cols-2">
+                  {f.other_kinds.map((k) => (
+                    <li key={`${k.log}|${k.event_id}`} className="[overflow-wrap:anywhere]"><b>{k.count.toLocaleString("en-IN")}</b> × event {k.event_id}, {k.log}</li>
+                  ))}
+                </ul>
+              </details>
+            )}
             <p className="mt-1 font-mono [overflow-wrap:anywhere]"><span className="text-soft">SHA-256 </span>{f.sha256}</p>
             {f.bad_lines.length > 0 && (
               <details className="mt-2">

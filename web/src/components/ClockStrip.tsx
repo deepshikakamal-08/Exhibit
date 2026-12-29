@@ -1,7 +1,22 @@
-import { clockSentence } from "../lib/format.ts";
-import type { Clock } from "../lib/types.ts";
+import { clockLine, clockSentence } from "../lib/format.ts";
+import type { Case } from "../lib/types.ts";
 
-export function ClockStrip({ clocks }: { clocks: Clock[] }) {
+/** Windows event files: one line for each computer. */
+function ComputerClocks({ current }: { current: Case }) {
+  const checked = current.clocks.every((c) => c.status !== "not_verified");
+  return (
+    <section aria-label="Clock check" className={`mt-14 border-y-4 py-5 ${checked ? "border-ink" : "border-red"}`}>
+      <p className={`text-2xl font-bold sm:text-3xl [overflow-wrap:anywhere] ${checked ? "" : "text-red"}`}>{clockLine(current)}</p>
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-lg text-soft">
+        {current.clocks.map((c) => <li key={c.host} className="[overflow-wrap:anywhere]">{c.note}</li>)}
+      </ul>
+    </section>
+  );
+}
+
+export function ClockStrip({ current }: { current: Case }) {
+  if (current.kind === "windows") return <ComputerClocks current={current} />;
+  const { clocks } = current;
   const firewall = clocks.find((c) => c.source === "network");
   const verified = firewall?.status === "corrected";
   return (

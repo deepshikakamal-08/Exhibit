@@ -46,7 +46,7 @@ export function compareRuns(before: EarlierRun, after: EarlierRun): Change[] {
 }
 
 const LEAD: Record<Stage, string[]> = {
-  entry: ["guessing", "login"], action: ["edit", "download", "view"], impact: ["edit", "download"],
+  entry: ["guessing", "login"], action: ["edit", "download", "view", "program"], impact: ["edit", "download", "account"],
 };
 
 /** The claim shown largest on a card. If the key fact is not supported, the card leads with what is not proven. */

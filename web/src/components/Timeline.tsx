@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ist, plural, SOURCE_LABEL } from "../lib/format.ts";
+import { ist, logName, plural } from "../lib/format.ts";
 import { flaggedEvents } from "../lib/gaps.ts";
 import type { Case, LogEvent } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
@@ -10,6 +10,7 @@ const VIEW = 576;
 const EXTRA = 5;
 
 function describe(e: LogEvent): string {
+  if (e.log) return [e.user, e.action, e.object, e.source === "auth" && e.src_ip && `from ${e.src_ip}`].filter(Boolean).join(" ");
   if (e.source === "network") return `connection from ${e.src_ip}, ${e.object}`;
   return `${e.user}: ${e.source === "auth" ? `${e.action} from ${e.src_ip}` : `${e.action} ${e.object}`}`;
 }
@@ -49,7 +50,7 @@ export function Timeline({ current, onOpen }: { current: Case; onOpen: (s: Selec
                 <button type="button" onClick={() => onOpen({ title: `${e.file}, line ${e.line}`, events: [e.id], gaps: [] })}
                   className="grid h-full w-full grid-cols-[1fr_auto] content-center gap-x-4 px-4 text-left hover:bg-white lg:grid-cols-[13rem_9rem_1fr_3rem]">
                   <span className="font-mono">{ist(e.time_utc)}</span>
-                  <span className="hidden lg:block">{SOURCE_LABEL[e.source]}</span>
+                  <span className="hidden truncate lg:block" title={logName(e)}>{logName(e)}</span>
                   <span className="order-last col-span-2 truncate font-mono lg:order-none lg:col-span-1">{describe(e)}</span>
                   <span className={`text-right font-bold ${e.score >= current.suspicious_score ? "text-red" : "text-soft"}`}
                     aria-label={`Suspicion score ${e.score}`}>{e.score}</span>

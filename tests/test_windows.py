@@ -161,7 +161,7 @@ def test_every_log_on_every_computer_counts_on_its_own():
     assert run(log)["gaps"] == []
     log.rows.remove(next(r for r in log.rows if r["EventID"] == 4688))
     gaps = run(log)["gaps"]
-    assert [(g["log"], g["missing_count"]) for g in gaps] == [("Security log, SRV-B", 1)]
+    assert [(g["log"], g["missing_count"]) for g in gaps] == [("SRV-B, Security log", 1)]
     assert "deleted, never logged" in gaps[0]["note"]
     assert claim(run(log), "Whether anyone removed log lines")["gaps"] == ["gap-1"]
 

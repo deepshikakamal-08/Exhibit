@@ -22,8 +22,8 @@ import type { Case, Counts, Report as WrittenReport } from "../lib/types.ts";
 
 /** The same counts the engine reported while it worked. */
 const finalCounts = (c: Case): Counts => ({
-  read: c.files.reduce((n, f) => n + f.events + f.bad_lines.length, 0),
-  clocks: c.clocks.find((x) => x.source === "network")?.pairs ?? 0,
+  read: c.files.reduce((n, f) => n + f.events + f.bad_lines.length + (f.other_events ?? 0) + (f.copies ?? 0), 0),
+  clocks: c.clocks.filter((x) => x.source === "network").reduce((n, x) => n + (x.pairs ?? 0), 0),
   gaps: c.gaps.length, claims: c.claims.length,
 });
 
@@ -90,8 +90,9 @@ export default function Page() {
     setCounts({});
     try {
       const result = await investigate((step, count) => setCounts((old) => ({ ...old, [step]: count })), files);
-      show(result, current, current);
-      save(sessionStorage, { currentId: result.id, previous: current });
+      const before = current?.kind === result.kind ? current : null; // exam portal logs and Windows events have nothing to compare
+      show(result, before, before);
+      save(sessionStorage, { currentId: result.id, previous: before });
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Something went wrong.");
     } finally {
@@ -192,7 +193,7 @@ export default function Page() {
               {previous && <Changes key={current.id} before={previous} after={current} />}
               <Gaps current={current} events={events} onOpen={openHere} />
               <Timeline key={`t-${current.id}`} current={current} onOpen={openHere} />
-              <ClockStrip clocks={current.clocks} />
+              <ClockStrip current={current} />
               <Files current={current} />
             </div>
             {(report || writing || reportError) && (

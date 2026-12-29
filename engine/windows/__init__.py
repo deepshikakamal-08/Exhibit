@@ -81,7 +81,7 @@ def _words(e):
 
 def _shown(e, short, whole):
     d = e.report()
-    d["log"] = f"{links.log_name(e.channel)}, {short[e.host]}"
+    d["log"] = f"{short[e.host]}, {links.log_name(e.channel)}"
     if not whole and len(e.raw) > c.WINDOWS_RAW_CHARS:
         d["raw"] = f"{e.raw[:c.WINDOWS_RAW_CHARS]}... (cut here for the screen, the whole line is line {e.line} of the stored file)"
     return d
@@ -110,7 +110,7 @@ def number_gaps(name, lines, zones, fixes, events, short):
     for (host, channel), rows in sorted(logs.items()):
         rows.sort(key=lambda x: x.record_no)
         skips = [(a, b) for a, b in zip(rows, rows[1:]) if b.record_no - a.record_no > 1]
-        log = f"{links.log_name(channel)}, {short[host]}"
+        log = f"{short[host]}, {links.log_name(channel)}"
         if len(skips) > c.MANY_SKIPS:
             missing = sum(b.record_no - a.record_no - 1 for a, b in skips)
             first, last = skips[0][0], skips[-1][1]
@@ -158,7 +158,7 @@ def assess(stories, waves, events, report, ai_text, short):
         verdict = "review" if verdict == "nothing" else verdict
         reasons.append("Some log text looks like an instruction to an AI.")
     reasons.append(f"{report['events']:,} lines were read and judged. The other {report['other_events']:,} are of kinds Exhibit A does not read. They were only counted.")
-    return {"verdict": verdict, "reasons": reasons, "note": note}
+    return {"verdict": verdict, "reasons": list(dict.fromkeys(reasons)), "note": note}
 
 
 def show_actions(actions, network, gaps, short):

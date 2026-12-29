@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { HOW_NOTICED, plural, SOURCE_LABEL } from "../lib/format.ts";
+import { HOW_NOTICED, logName, plural } from "../lib/format.ts";
 import type { Case, Gap, LogEvent } from "../lib/types.ts";
 import { splitGaps } from "../lib/gaps.ts";
 import { EvidenceLinks, type Selection } from "./Evidence.tsx";
@@ -11,7 +11,7 @@ interface Props { current: Case; events: Map<string, LogEvent>; onOpen: (s: Sele
 function byPlace(gaps: Gap[]): Gap[][] {
   const places = new Map<string, Gap[]>();
   for (const g of gaps) {
-    const key = `${g.source}|${g.after_event}|${g.before_event}`;
+    const key = `${g.log}|${g.source}|${g.after_event}|${g.before_event}`;
     places.set(key, [...(places.get(key) ?? []), g]);
   }
   return [...places.values()];
@@ -51,12 +51,12 @@ export function Gaps({ current, events, onOpen }: Props) {
 }
 
 function Place({ gaps, events, onOpen }: { gaps: Gap[]; events: Map<string, LogEvent>; onOpen: Props["onOpen"] }) {
-  const { source, after_event, before_event } = gaps[0];
+  const { after_event, before_event } = gaps[0];
   const after = after_event ? events.get(after_event) : undefined;
   const before = before_event ? events.get(before_event) : undefined;
   const where = after && before ? `Between lines ${after.line} and ${before.line} of ${after.file}`
     : after ? `After line ${after.line}, the last line of ${after.file}`
-    : before ? `Before line ${before.line} of ${before.file}` : "The whole log";
+    : before ? `Before line ${before.line} of ${before.file}` : gaps[0].log ? "In many places" : "The whole log";
   // A skipped number and a missing partner can be two signs of the same line, so they are not added together
   const total = (numbers: boolean) =>
     gaps.filter((g) => (g.kind === "record_number") === numbers).reduce((n, g) => n + g.missing_count, 0);
@@ -64,8 +64,8 @@ function Place({ gaps, events, onOpen }: { gaps: Gap[]; events: Map<string, LogE
   const neighbours = [after_event, before_event].filter((id) => id !== null);
   return (
     <li className="border border-ink p-5">
-      <p className="text-xl font-bold">
-        {SOURCE_LABEL[source]}: {missing ? `${plural(missing, "record")} missing` : "numbers out of order"}
+      <p className="text-xl font-bold [overflow-wrap:anywhere]">
+        {logName(gaps[0])}: {missing ? `${plural(missing, "record")} missing` : "numbers out of order"}
       </p>
       <p className="mt-1 text-lg">{where}. Deleted or never logged.</p>
       <p className="mt-3 text-soft">How it was noticed</p>
@@ -87,7 +87,7 @@ function Place({ gaps, events, onOpen }: { gaps: Gap[]; events: Map<string, LogE
       </details>
       {neighbours.length > 0 && (
         <button type="button" className="min-h-11 underline underline-offset-4"
-          onClick={() => onOpen({ title: `Lines on either side of the gap in the ${SOURCE_LABEL[source].toLowerCase()}`,
+          onClick={() => onOpen({ title: `Lines on either side of the gap in the ${gaps[0].log ?? logName(gaps[0]).toLowerCase()}`,
             events: neighbours, gaps: gaps.map((g) => g.id) })}>
           See the lines around it
         </button>

@@ -1,6 +1,7 @@
 // The same shapes the engine returns. See engine/models.py
 
-export type Source = "auth" | "file" | "process" | "network";
+/** "other" and "windows" only come from a Windows event file: a line that is not read, and the file itself. */
+export type Source = "auth" | "file" | "process" | "network" | "other" | "windows";
 export type Status = "corroborated" | "single_source" | "not_proven";
 export type Stage = "entry" | "action" | "impact";
 
@@ -10,11 +11,13 @@ export interface LogEvent {
   action: string | null; object: string | null; src_ip: string | null; dst_ip: string | null;
   port: number | null; pid: number | null; ppid: number | null;
   score: number; reasons: string[]; file: string; line: number; raw: string;
+  log?: string; // Windows event files: which log of which computer
 }
 
 export interface Gap {
   id: string; source: Source; kind: "record_number" | "silence" | "orphan";
   after_event: string | null; before_event: string | null; missing_count: number; note: string; evidence: string[];
+  log?: string;
 }
 
 export interface Claim {
@@ -27,10 +30,12 @@ export interface Claim {
 export interface Clock {
   source: Source; status: "reference" | "assumed" | "corrected" | "estimated" | "not_verified";
   clock_fix_s: number; pairs: number | null; matches?: number; note: string;
+  host?: string; // Windows event files: one clock for each computer
 }
 
 export interface CaseFile {
   name: string; source: Source | "unknown"; events: number; size: number; note?: string;
+  other_events?: number; other_kinds?: { log: string; event_id: number; count: number }[]; copies?: number; // Windows event files
   bad_lines: { line: number; reason: string; raw: string }[];
   sha256: string; sha256_now: string | null; hash_ok: boolean;
 }
@@ -40,6 +45,7 @@ export interface Action {
   id: string; kind: string | null; user: string | null; time_utc: string;
   result: string | null; events: string[]; gaps: string[]; network_by_time_only: boolean;
   verdict: "guessing" | "attack" | "review" | null;
+  text?: string;
 }
 
 export type StepName = "read" | "clocks" | "gaps" | "claims";
@@ -68,6 +74,7 @@ export interface Note {
 export interface SecondOpinion { state: "agree" | "only_rules" | "worth_a_look" | "quiet" | "off"; text: string; notes: Note[] }
 
 export interface Case {
+  kind?: "windows"; // absent for exam portal logs
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
   ml?: SecondOpinion; // absent in cases stored before ML was added
