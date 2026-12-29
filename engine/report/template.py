@@ -14,6 +14,7 @@ LEAD = {"entry": ("guessing", "login"), "action": ("edit", "download", "view"), 
 SAME_IN_A_ROW = 4   # this many equal actions in a row become one line of the timeline
 MAX_TIMELINE = 60
 MOST_UNUSUAL = 4    # unusual amounts and hours in the summary. All of them are in the findings
+NO_ML = {"state": "", "text": "", "notes": []}  # cases stored before ML was added
 VERDICT = {
     "attack": "The logs point to a likely attack. Fixed rules decide this, and it is not proof.",
     "review": "The logs show unusual activity that needs review. Nothing in these logs marks it as an attack.",
@@ -43,14 +44,15 @@ def items(case):
     leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] != instructions.TOPIC], stage) for stage in LEAD]
     hidden = [x for x in claims if x["topic"] == instructions.TOPIC]
     unusual = [x for x in main if x["topic"] == "unusual"][:MOST_UNUSUAL]
-    if case["ml"]["state"] == "agree":
-        add("summary", case["ml"]["text"])
+    second = case.get("ml", NO_ML)
+    if second["state"] == "agree":
+        add("summary", second["text"])
     for x in {x["id"]: x for x in [*lost, *unusual, *leads, *hidden] if x}.values():
         add_claim("summary", x)
     open_claims = [x for x in claims if x["status"] == "not_proven"]
     if len(open_claims) < len(claims):
         add("summary", f"{len(open_claims):,} of {count(len(claims), 'finding')} {'is' if len(open_claims) == 1 else 'are'} not proven.")
-    if notes := case["ml"]["notes"]:
+    if notes := second["notes"]:
         add("summary", f"Worth a look: {count(len(notes), 'note')} from ML about work that no rule flags. This does not change the assessment.")
     for x in claims:
         if x["status"] != "not_proven":
@@ -109,7 +111,7 @@ def limitations(case):
     unread = Counter({f["name"]: len(f["bad_lines"]) for f in case["files"] if f["bad_lines"]})
     if unread:
         found.append(f"{count(unread.total(), 'line')} could not be read, in {in_words(list(unread))}.")
-    if case["ml"]["state"] in ("off", "only_rules"):
+    if case.get("ml", NO_ML)["state"] in ("off", "only_rules"):
         found.append(case["ml"]["text"])
     found += [f"{f['name']}: {f['note']}" for f in case["files"] if f.get("note")]
     return found + [

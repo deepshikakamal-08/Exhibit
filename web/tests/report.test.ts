@@ -28,6 +28,8 @@ test("explanations point at the numbers of the findings", () => {
   const numbers = numberFindings(make({}));
   assert.equal(about(line("claim-1", "claim-3", "claim-2"), numbers), "About findings 1, 2 and 3");
   assert.equal(about(line("claim-1"), numbers), "About finding 3");
+  assert.equal(about(line("note-1"), numbers), "About ML note 1");
+  assert.equal(about(line("claim-1", "note-2"), numbers), "About finding 3, ML note 2");
 });
 
 test("text aimed at an AI has its own section, in every kind of case", () => {

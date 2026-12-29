@@ -71,6 +71,18 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
       <Part n={3} title="Findings with evidence">
         {r.sections.findings.length === 0 && <p className="text-lg">These logs support no finding.</p>}
         <Findings lines={r.sections.findings} numbers={numbers} mixed={mixed} {...links} />
+        {r.sections.worth_a_look.length > 0 && (
+          <div className="mt-5">
+            <h4 className="text-xl font-bold">Worth a look, noted by ML</h4>
+            <p className="text-base text-soft">Not a finding, so there is no proof label. It does not change the assessment.</p>
+            <ul>{r.sections.worth_a_look.map((x, i) => (
+              <li key={x.id} className="border-t border-rule py-3 text-lg [overflow-wrap:anywhere]">
+                <b>ML note {i + 1}.</b> {x.text} <ByTemplate line={x} mixed={mixed} />
+                <Lines title={x.text} ids={x.evidence} {...links} />
+              </li>
+            ))}</ul>
+          </div>
+        )}
       </Part>
 
       <Part n={4} title="Innocent explanations" note="Fixed rules sort these. They never change a proof label.">

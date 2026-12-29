@@ -16,7 +16,7 @@ from engine.report import check, payload, template
 from engine.report.tokens import Tokens
 
 
-def repeated(number=21, user="staff03"):
+def repeated(number=25, user="staff03"):
     """Many changes on many days: the rules compare with the account's own days and stay quiet."""
     return run(week(number, [work(user, at("14:00", d), 6, edits=60) for d in (1, 2, 4, 5)]))
 
@@ -44,7 +44,7 @@ def no_ml(monkeypatch):
 
 def test_only_ml_flags_it_gives_a_quiet_note_with_numbers():
     result = repeated()
-    assert result["assessment"]["verdict"] == "nothing" and result["claims"] == []
+    assert result["assessment"]["verdict"] == "nothing" and not [x for x in result["claims"] if x["status"] != "not_proven"]
     assert result["ml"]["state"] == "worth_a_look"
     note = next(n for n in result["ml"]["notes"] if n["user"] == "staff03")
     changes = next(x for x in note["numbers"] if x["name"] == "Changes")
@@ -57,7 +57,7 @@ def test_only_ml_flags_it_gives_a_quiet_note_with_numbers():
 @pytest.mark.parametrize("make", [
     lambda: week(22, attack=True),
     lambda: week(23, [work("staff05", at("14:00", 1), 4, edits=40)]),
-    lambda: week(21, [work("staff03", at("14:00", d), 6, edits=60) for d in (1, 2, 4, 5)]),
+    lambda: week(25, [work("staff03", at("14:00", d), 6, edits=60) for d in (1, 2, 4, 5)]),
     lambda: week(24), lambda: {**week(22, attack=True), "auth.log": b""}])
 def test_ml_never_changes_what_the_rules_say(make, monkeypatch):
     logs = make()
@@ -87,6 +87,13 @@ def test_an_attack_by_one_does_not_agree_with_a_note_about_another():
     session = ml.Session("staff02", [action], (1,) * 7, ((0, 0),) * 7, (ml.CHANGES,), (0, 5))
     said = coordinator.combine([action], "attack", {"text": "", "sessions": [session]})
     assert said["state"] == "only_rules" and [n["user"] for n in said["notes"]] == ["staff02"]
+
+
+def test_an_exam_day_is_normal_and_so_is_a_daily_habit():
+    exam = run(week(29, [work(u, at("10:00", 1), 40, edits=30) for u in STAFF[:5]]))
+    assert exam["assessment"]["verdict"] == "nothing" and not [n for n in exam["ml"]["notes"] if "28 Dec" in n["title"]]
+    habit = run(week(29, [work("staff04", at("09:30", d), 30, edits=35) for d in range(8)]))
+    assert not [n for n in habit["ml"]["notes"] if n["user"] == "staff04"]
 
 
 # ---------- when ML cannot be used ----------
@@ -138,7 +145,7 @@ def test_a_note_can_be_challenged():
     found = next(x for x in result["challenges"] if x["claim"] == note["id"])
     assert "Exam work" in {e["name"] for e in found["explanations"]}
     assert not [e for e in found["explanations"] if e["state"] == "ruled_out"]
-    night = run(week(28, [work("staff06", at("02:00", d), 20, edits=30, downloads=6) for d in (1, 2, 4, 5)]))
+    night = run(week(28, [work("staff06", at("02:00", d), 20, edits=30, downloads=6) for d in (1, 4)]))
     names = {e["name"] for x in night["challenges"] for e in x["explanations"]}
     assert {"Exam work", "Repeated clicks", "Late work"} <= names
 

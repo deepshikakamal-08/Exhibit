@@ -34,6 +34,7 @@ export function LostLogs({ current }: { current: Case }) {
 /** Was it an attack? Kept apart from the cards below, which only say what happened. */
 export function Assessment({ current }: { current: Case }) {
   const { verdict, reasons, note } = current.assessment;
+  const { ml } = current;
   return (
     <section aria-label="Assessment" className="mt-8 grid items-start gap-x-10 gap-y-4 border-2 border-ink bg-white p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <div>
@@ -43,6 +44,11 @@ export function Assessment({ current }: { current: Case }) {
       <div className="text-lg">
         <ul className="list-disc space-y-1 pl-5">{reasons.map((r) => <li key={r} className="[overflow-wrap:anywhere]">{r}</li>)}</ul>
         <p className="mt-3 text-soft">{note}</p>
+        {ml && (
+          <p className="mt-3 border-t border-rule pt-3 [overflow-wrap:anywhere]">
+            {ml.text} <span className="text-soft">Rules decide this assessment, never ML.</span>
+          </p>
+        )}
       </div>
     </section>
   );
@@ -57,6 +63,40 @@ export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) 
       intro="Not marked as part of the attack. It may be the real user on a new device, or normal work. A person should check.">
       <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
+      </div>
+    </Section>
+  );
+}
+
+/** Work that only ML finds unusual. A quiet note: thin lines, no proof label, and never part of the assessment. */
+export function WorthALook({ current, onOpen, challenges, challenged, onChallenge }: Pick<Shared, "onOpen" | "challenges" | "challenged" | "onChallenge"> & { current: Case }) {
+  const notes = current.ml?.notes ?? [];
+  if (!notes.length) return null;
+  const button = "min-h-11 underline decoration-1 underline-offset-4 hover:decoration-2";
+  return (
+    <Section title="Worth a look" intro="Only ML noticed this. It does not change the assessment or any proof label, and it is often normal work.">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {notes.map((n) => (
+          <article key={n.id} className="border border-rule bg-white p-5 text-lg">
+            <h3 className="text-xl leading-snug font-semibold [overflow-wrap:anywhere]">{n.title}</h3>
+            <table className="mt-3 w-full text-left">
+              <thead><tr className="text-base text-soft"><th scope="col" className="font-normal">Compared with other staff</th><th scope="col" className="px-2 text-right font-normal">Here</th><th scope="col" className="px-2 text-right font-normal">Usually</th><th scope="col" className="pl-2 text-right font-normal">Rarely above</th></tr></thead>
+              <tbody>{n.numbers.map((x) => (
+                <tr key={x.name} className="border-t border-rule">
+                  <th scope="row" className="py-2 font-normal">{x.name}</th><td className="px-2 text-right font-bold">{x.value}</td>
+                  <td className="px-2 text-right">{x.usual}</td><td className="pl-2 text-right">{x.often_up_to}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+            <p className="mt-3 text-soft [overflow-wrap:anywhere]">{n.habit}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-6">
+              <button type="button" className={button} onClick={() => onOpen({ title: n.title, why: n.text, events: n.evidence, gaps: [] })}>Show the log lines</button>
+              {challenges.has(n.id) && (
+                <button type="button" className={button} aria-expanded={challenged === n.id} onClick={() => onChallenge(n.id)}>Challenge this</button>
+              )}
+            </div>
+          </article>
+        ))}
       </div>
     </Section>
   );

@@ -15,6 +15,7 @@ from weeks import STAFF, at, work
 from engine import config, coordinator, ml
 
 PAGE = Path(__file__).resolve().parent.parent / "docs" / "ML_RESULTS.md"
+FIRST = 100  # weeks 0 to 9 were used for the first measurement, which led to a change, so they are not used again
 START, STOP = "<!-- tables, written by tests/ml_results.py -->", "<!-- end of tables -->"
 WEEKS = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 MORE = {  # chosen before the first measurement, and not changed afterwards
@@ -28,7 +29,7 @@ f.MISUSE.update(MORE)
 INNOCENT = [("ordinary", "ordinary week"), *(("own", x) for x in f.OWN_COMPUTER),
             *(("phone", x) for x in f.INNOCENT)]
 MISUSE = [("attack", "all logs"), *(("own", x) for x in f.MISUSE)]
-COLUMNS = ("Rules only", "ML only", "Both together", "Forest score alone", "Numbers without the forest")
+COLUMNS = ("Rules only", "ML only", "Both together", "Forest score alone", "Rules and numbers, no forest")
 
 
 def flags(job):
@@ -49,10 +50,10 @@ def flags(job):
     assert result["ml"]["state"] != "off", result["ml"]
     mine = [(s, score) for s, score in seen if who in (None, s.user)]
     rules = any(a["verdict"] and who in (None, a["user"]) for a in result["actions"])
-    numbers = [(s, score) for s, score in mine if s.far and not coordinator.own_habit(s)]
+    numbers = [(s, score) for s, score in mine if s.far and not coordinator.is_normal(s)]
     score_alone = any(score >= config.ML_LIMIT for _, score in mine)
     with_ml = any(score >= config.ML_LIMIT for _, score in numbers)
-    return job[:2], (rules, with_ml, rules or with_ml, score_alone, bool(numbers))
+    return job[:2], (rules, with_ml, rules or with_ml, score_alone, rules or bool(numbers))
 
 
 def table(title, rows, counts):
@@ -63,7 +64,7 @@ def table(title, rows, counts):
 
 
 if __name__ == "__main__":
-    jobs = [(*row, n) for row in INNOCENT + MISUSE for n in range(WEEKS)]
+    jobs = [(*row, n) for row in INNOCENT + MISUSE for n in range(FIRST, FIRST + WEEKS)]
     counts = {row: Counter() for row in INNOCENT + MISUSE}
     with ProcessPoolExecutor(f.WORKERS) as pool:
         for row, found in pool.map(flags, jobs, chunksize=4):

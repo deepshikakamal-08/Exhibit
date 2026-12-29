@@ -23,8 +23,10 @@ export function numberFindings(r: Report): Map<string, number> {
 
 export function about(line: ReportLine, numbers: Map<string, number>): string {
   const found = line.claims.map((id) => numbers.get(id)).filter((n) => n !== undefined).sort((a, b) => a - b);
-  if (!found.length) return "";
-  return `About finding${found.length === 1 ? "" : "s"} ${found.join(", ").replace(/, (\d+)$/, " and $1")}`;
+  const notes = line.claims.filter((id) => id.startsWith("note-")).map((id) => `ML note ${id.slice(5)}`);
+  const findings = found.length ? [`finding${found.length === 1 ? "" : "s"} ${found.join(", ").replace(/, (\d+)$/, " and $1")}`] : [];
+  const all = [...findings, ...notes].join(", ");
+  return all && `About ${all}`;
 }
 
 export const place = (e: LogEvent) => `${e.file}, line ${e.line}`;

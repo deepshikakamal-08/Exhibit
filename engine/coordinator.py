@@ -13,7 +13,7 @@ FLAGGED = ("attack", "review", "guessing")
 def combine(actions, verdict, opinion):
     """state: agree | only_rules | worth_a_look | quiet | off. opinion: from ml.find(). sessions: the one behind each note."""
     both = [s for s in opinion["sessions"] if any(a.verdict in FLAGGED for a in s.actions)]
-    alone = [s for s in opinion["sessions"] if s not in both and not own_habit(s)]
+    alone = [s for s in opinion["sessions"] if s not in both and not is_normal(s)]
     notes = [note(n, s) for n, s in enumerate(alone, 1)]
     if opinion["text"]:
         state, text = "off", opinion["text"]
@@ -31,10 +31,10 @@ def combine(actions, verdict, opinion):
     return {"state": state, "text": text, "notes": notes, "sessions": alone}
 
 
-def own_habit(session):
-    """What an account does on at least half of its other days is normal for that account."""
+def is_normal(session):
+    """What an account does on at least half of its other days, or what several colleagues did on the same day, such as an exam day."""
     same, days = session.other_days
-    return days >= c.COMPARE_DAYS and same * 2 >= days
+    return days >= c.COMPARE_DAYS and same * 2 >= days or session.colleagues >= c.BUSY_COLLEAGUES
 
 
 def note(number, session):
@@ -44,13 +44,12 @@ def note(number, session):
     listed = [i for i in session.high if i != ml.RARE]
     numbers = [{"name": ml.NAMES[i], "value": session.numbers[i], "usual": session.normal[i][0], "often_up_to": session.normal[i][1]} for i in listed]
     parts = [f"{x['name'].lower()} {x['value']:,}, usually {x['usual']:,} and rarely above {x['often_up_to']:,}" for x in numbers]
+    title = f"Work of {session.user} on {start:%d %b %Y} from {start:%H:%M} to {end:%H:%M} IST"
     same, days = session.other_days
-    text = f"Work of {session.user} on {start:%d %b %Y} from {start:%H:%M} to {end:%H:%M} IST differs from normal sessions of other staff"
-    text += f": {'; '.join(parts)}." if parts else "."
-    if days:
-        text += f" {session.user} did about the same on {same:,} of {days:,} other days."
+    habit = f"{session.user} did about the same on {same:,} of {days:,} other days." if days else "There is no other day to compare with."
+    text = f"{title} differs from normal sessions of other staff: {'; '.join(parts)}. {habit}"
     work = [a for a in session.actions if a.kind in ("edit", "download")] or session.actions
     if len(work) > c.MAX_CITED:
         work = work[:c.MAX_CITED // 2] + work[-c.MAX_CITED // 2:]
     lines = [next(a.lines[s].id for s in ("file", "process", "auth", "network") if s in a.lines) for a in work]
-    return {"id": f"note-{number}", "user": session.user, "text": text, "numbers": numbers, "evidence": lines}
+    return {"id": f"note-{number}", "user": session.user, "title": title, "text": text, "habit": habit, "numbers": numbers, "evidence": lines}

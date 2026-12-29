@@ -13,7 +13,7 @@ import { Report } from "../components/Report.tsx";
 import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
-import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict } from "../components/Verdict.tsx";
+import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict, WorthALook } from "../components/Verdict.tsx";
 import { getCase, investigate, writeReport } from "../lib/api.ts";
 import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { numberExhibits } from "../lib/exhibits.ts";
@@ -152,6 +152,8 @@ export default function Page() {
   const challenges = useMemo(() => new Set(current?.challenges.map((x) => x.claim)), [current]);
   const defence = current?.challenges.find((x) => x.claim === challenged);
   const accused = current?.claims.find((c) => c.id === challenged);
+  const noted = current?.ml?.notes.find((n) => n.id === challenged);
+  const questioned = accused?.text ?? noted?.title;
   const ask = { challenges, challenged, onChallenge: challenge };
 
   return (
@@ -177,8 +179,9 @@ export default function Page() {
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}
                 selected={selected} onOpen={openHere} {...ask} />
               <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
-              {defence && accused && (
-                <ChallengePanel ref={panel} claim={accused} challenge={defence} events={events} onOpen={(s) => open(s, "challenge")} onClose={() => setChallenged(null)} />
+              <WorthALook current={current} onOpen={openHere} {...ask} />
+              {defence && questioned && (
+                <ChallengePanel ref={panel} text={questioned} status={accused?.status} challenge={defence} events={events} onOpen={(s) => open(s, "challenge")} onClose={() => setChallenged(null)} />
               )}
               <AiText current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
               <EvidenceBoard key={`b-${current.id}`} current={current} before={justBefore} exhibits={exhibits}

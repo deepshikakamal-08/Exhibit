@@ -27,6 +27,7 @@ class Session:
     high: tuple = ()     # the NAMES that are above "often up to"
     far: bool = False    # changes, downloads or hours are far above it, not just a little
     other_days: tuple = (0, 0)  # (other days with the same, other days)
+    colleagues: int = 0  # other accounts that did about the same on the same day
 
 
 def find(actions):
@@ -43,16 +44,29 @@ def find(actions):
             pairs.append((learn, [s for s in sessions if group_of[s.user] == n]))
     if not pairs:
         return _off(f"too little history. It needs {c.ML_LEAST_SESSIONS} work sessions of at least {c.COMPARE_STAFF} other accounts")
-    try:
-        from sklearn.ensemble import IsolationForest  # loaded only here, so the rules work without it
-    except (ImportError, OSError):
-        logging.getLogger(__name__).exception("scikit-learn could not be loaded")
+    IsolationForest = load()
+    if not IsolationForest:
         return _off("scikit-learn could not be loaded")
     found = []
     for learn, judged in pairs:
         forest = IsolationForest(n_estimators=c.ML_TREES, max_samples=min(c.ML_SAMPLE, len(learn)), random_state=c.ML_SEED)
         found += [s for s, score in judge(forest, learn, judged) if score >= c.ML_LIMIT and s.far]
+    of_day = defaultdict(list)
+    for s in sessions:
+        of_day[_date(s)].append(s)
+    for s in found:
+        s.colleagues = len({o.user for o in of_day[_date(s)] if o.user != s.user and o.numbers and _same(o.numbers, s.numbers)})
     return {"text": "", "sessions": sorted(found, key=lambda s: s.actions[0].when)}
+
+
+def load():
+    """scikit-learn's forest, or None. Loaded only here, so the rules work without it."""
+    try:
+        from sklearn.ensemble import IsolationForest
+        return IsolationForest
+    except (ImportError, OSError) as problem:
+        logging.getLogger(__name__).error("scikit-learn could not be loaded: %s", problem)
+        return None
 
 
 def _off(why):

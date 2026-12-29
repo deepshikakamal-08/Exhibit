@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { challengeSummary, GROUPS } from "../lib/challenge.ts";
-import type { Challenge, Claim, Explanation, LogEvent } from "../lib/types.ts";
+import type { Challenge, Explanation, LogEvent, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
@@ -8,19 +8,20 @@ import { StatusLabel } from "./StatusLabel.tsx";
 const SHOWN = 4;
 
 interface Props {
-  claim: Claim; challenge: Challenge; events: Map<string, LogEvent>;
+  text: string; status?: Status; // a note by ML has no status
+  challenge: Challenge; events: Map<string, LogEvent>;
   onOpen: (s: Selection) => void; onClose: () => void; ref: Ref<HTMLElement>;
 }
 
 /** Defence Mode. Everything here comes from fixed rules in the engine (engine/defence.py). */
-export function ChallengePanel({ claim, challenge, events, onOpen, onClose, ref }: Props) {
+export function ChallengePanel({ text, status, challenge, events, onOpen, onClose, ref }: Props) {
   return (
     <Section ref={ref} title="Could there be an innocent explanation?"
       intro="Fixed rules check this, not AI. A challenge never changes the proof label of a finding.">
       <div className="border-2 border-ink bg-white">
         <div className="flex flex-wrap items-center gap-4 border-b-2 border-ink p-5">
-          <p className="min-w-0 flex-1 basis-80 text-xl font-bold [overflow-wrap:anywhere]">{claim.text}</p>
-          <StatusLabel status={claim.status} />
+          <p className="min-w-0 flex-1 basis-80 text-xl font-bold [overflow-wrap:anywhere]">{text}</p>
+          {status && <StatusLabel status={status} />}
           <button type="button" onClick={onClose} className="min-h-11 border-2 border-ink px-4 text-lg font-bold hover:bg-paper">Close</button>
         </div>
         <p className="border-b border-rule p-5 text-2xl leading-tight font-extrabold">{challengeSummary(challenge)}</p>

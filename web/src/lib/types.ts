@@ -59,9 +59,18 @@ export interface Challenge { claim: string; explanations: Explanation[]; not_rel
 /** Was it an attack? A judgement, kept apart from the claims. "unknown": a log is lost. */
 export interface Assessment { verdict: "attack" | "review" | "nothing" | "unknown"; reasons: string[]; note: string }
 
+/** A work session only ML finds unusual. Not a finding, so it has no proof label. See engine/coordinator.py */
+export interface Note {
+  id: string; user: string; title: string; text: string; habit: string; evidence: string[];
+  numbers: { name: string; value: number; usual: number; often_up_to: number }[];
+}
+/** What ML adds. The rules alone decide the assessment. "off": rules only, and `text` says why. */
+export interface SecondOpinion { state: "agree" | "only_rules" | "worth_a_look" | "quiet" | "off"; text: string; notes: Note[] }
+
 export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
+  ml?: SecondOpinion; // absent in cases stored before ML was added
 }
 
 /** One sentence of the report. Only `text` can come from the AI, everything else is the engine's. */
@@ -76,6 +85,6 @@ export interface Report {
   case: string; written: string; investigated: string; writer: "ai" | "template"; model: string | null; offline: string;
   asked: number; kept: number; copied: number; rejected: number; no_answer: number;
   reasons: { text: string; count: number }[]; rejections: { text: string; why: string }[];
-  sections: Record<"summary" | "findings" | "explanations" | "not_proven", ReportLine[]>;
+  sections: Record<"summary" | "findings" | "worth_a_look" | "explanations" | "not_proven", ReportLine[]>;
   timeline: TimelineRow[]; limitations: string[]; files: Pick<CaseFile, "name" | "source" | "events" | "size" | "sha256" | "hash_ok">[];
 }

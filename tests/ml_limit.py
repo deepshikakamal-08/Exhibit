@@ -24,14 +24,14 @@ def scores(number):
 
     def listen(*args):
         result = judge(*args)
-        found.extend((score, s.far and not coordinator.own_habit(s)) for s, score in result)
+        found.extend((score, s) for s, score in result)
         return result
     ml.judge = listen
     try:
         run(week(number))
     finally:
         ml.judge = judge
-    return found
+    return [(score, s.far and not coordinator.is_normal(s)) for score, s in found]
 
 
 if __name__ == "__main__":
