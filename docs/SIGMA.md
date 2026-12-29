@@ -29,8 +29,8 @@ Both files were known before this was built, so this is not a test on unseen dat
 | | `empire_wmic_add_user_backdoor` | `purplesharp_ad_playbook_I` |
 |---|---|---|
 | Lines | 12,278 | 25,993 |
-| Matching rules | **0** | **2**, as 4 findings |
-| Lines of other kinds, checked by the rules only | 11,709 | 24,425 |
+| Matching rules | **0** | **4**, as 8 findings |
+| Lines of other kinds, checked by the rules only | 11,697 | 24,218 |
 | Lines of other kinds, only counted | 132 | 483 |
 | Analysis with the rules | 3.7 s | 7.1 s |
 | Analysis without them | 0.4 s | 0.7 s |
@@ -39,12 +39,14 @@ Times are the middle of three runs on the project laptop, without upload and has
 
 - PurpleSharp: "HackTool - PurpleSharp Execution" (critical) on WORKSTATION5, and "Suspicious Processes Spawned by WinRM" (high) on the 3 other computers.
   The first one names the attack tool, which was a known miss
+- PurpleSharp also matches two high rules about connections to the ports of remote PowerShell. **An earlier version of this page said 2 rules.** That version
+  lost every match on a connection or file line that belonged to no program start. Found and fixed on 30 December, while Splunk exports were added
 - Empire: a new account made with `net user /add` through WMI matches no rule of these two levels. Exhibit A's own rules find it
 
 ## Known misses
 - An attack that no high or critical rule describes, and rules of lower levels
 - A renamed tool or another command line, where a rule looks for names
 - Rules that count lines or compare several lines
-- After 60 seconds the remaining lines are not checked, and after 60 findings the rest is only counted. The case says both
+- After 60 seconds (1 hour in the import command) the remaining lines are not checked, and after 60 findings the rest is only counted. The case says both
 - Only the first 33,000 characters of a field are checked, and 10,000 by regular expressions
 - False alarms were not measured. Rules like "Spawned by WinRM" also match normal remote administration

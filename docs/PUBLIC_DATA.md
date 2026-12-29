@@ -128,7 +128,7 @@ The finding says it could be the real user.
 - The wrong link to the login, described above. It is not fixed
 
 ### With the public Sigma rules
-Added later on 30 December. 2 more rules match in the second file, none in the first. Details, times and misses are in [SIGMA.md](SIGMA.md).
+Added later on 30 December. 4 rules match in the second file, none in the first. Details, times and misses are in [SIGMA.md](SIGMA.md).
 
 ## The two unseen files: 0 of 2 found
 Two more files were chosen for one run after freezing the code (commit `7340a28`):
