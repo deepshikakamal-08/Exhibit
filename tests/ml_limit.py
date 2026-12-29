@@ -2,8 +2,9 @@
 
 python tests/ml_limit.py
 
-The rule for the limit was fixed before looking at any result: at most 1 in 100 normal weeks may get a note.
-It uses weeks 2000 to 2199. The measured weeks (ml_results.py) and the tests use small week numbers.
+ML_LIMIT is the score that only 1 in 20 normal work sessions reaches. A note also needs numbers far from normal (ml.py).
+Then it counts how many of these normal weeks would get a note. It uses weeks 2000 to 2099, in our own synthetic data.
+The measured weeks (ml_results.py) and the tests use small week numbers.
 """
 import math
 from concurrent.futures import ProcessPoolExecutor
@@ -13,30 +14,32 @@ from weeks import week
 
 from engine import config, coordinator, ml
 
-WEEKS = range(2000, 2200)
-ALLOWED = len(WEEKS) // 100
+WEEKS = range(2000, 2100)
+SHARE = 0.05
 
 
-def highest(number):
-    """The score of the most unusual normal session of one week that would become a note."""
-    scores = []
-    judge = ml.judge
+def scores(number):
+    """(score, whether its numbers are far enough from normal for a note) of every session in one normal week."""
+    found, judge = [], ml.judge
 
     def listen(*args):
-        found = judge(*args)
-        scores.extend(score for s, score in found if s.high and not coordinator.own_habit(s))
-        return found
+        result = judge(*args)
+        found.extend((score, s.far and not coordinator.own_habit(s)) for s, score in result)
+        return result
     ml.judge = listen
     try:
         run(week(number))
     finally:
         ml.judge = judge
-    return max(scores)
+    return found
 
 
 if __name__ == "__main__":
     with ProcessPoolExecutor(WORKERS) as pool:
-        top = sorted(pool.map(highest, WEEKS, chunksize=5), reverse=True)
-    limit = math.floor(top[ALLOWED] * 100 + 1) / 100  # just above the first week that must stay quiet
-    print("highest scores:", " ".join(f"{x:.3f}" for x in top[:12]), f"... middle {top[len(top) // 2]:.3f}")
-    print(f"ML_LIMIT = {limit:.2f}: {sum(x >= limit for x in top)} of {len(top)} normal weeks get a note. Now in config.py: {config.ML_LIMIT}")
+        weeks = list(pool.map(scores, WEEKS, chunksize=5))
+    every = sorted((score for found in weeks for score, _ in found), reverse=True)
+    limit = math.ceil(every[int(len(every) * SHARE)] * 100) / 100
+    print(f"{len(every):,} normal sessions. Reached by 1 in 20: {every[int(len(every) * SHARE)]:.3f}, by 1 in 100: {every[len(every) // 100]:.3f}, highest {every[0]:.3f}")
+    noted = sum(any(score >= limit and far for score, far in found) for found in weeks)
+    by_score = sum(any(score >= limit for score, _ in found) for found in weeks)
+    print(f"ML_LIMIT = {limit:.2f}: {noted} of {len(weeks)} normal weeks get a note. By the score alone it would be {by_score}. Now in config.py: {config.ML_LIMIT}")

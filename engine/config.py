@@ -68,7 +68,7 @@ SESSION_S = 12 * 3600    # the login shown with unusual work is at most this muc
 MANY_LISTED = 6          # with more equal actions than this, a finding gives the first and last time only
 
 # ML side (ml.py). ML_LIMIT is set by tests/ml_limit.py on normal weeks that are used for nothing else
-ML_LIMIT = 0.65          # score from 0 to 1. At or above it, a work session stands out
+ML_LIMIT = 0.62          # score from 0 to 1 that only 1 in 20 normal work sessions reaches
 ML_SEED = 7              # fixed, so the same logs always give the same answer
 ML_TREES = 100
 ML_SAMPLE = 64           # sessions shown to each tree. Fixed, so scores mean the same in small and large logs

@@ -25,6 +25,7 @@ class Session:
     numbers: tuple = ()  # one value for each of NAMES
     normal: tuple = ()   # (usual, often up to) for each of NAMES, in the sessions the forest learned from
     high: tuple = ()     # the NAMES that are above "often up to"
+    far: bool = False    # changes, downloads or hours are far above it, not just a little
     other_days: tuple = (0, 0)  # (other days with the same, other days)
 
 
@@ -50,7 +51,7 @@ def find(actions):
     found = []
     for learn, judged in pairs:
         forest = IsolationForest(n_estimators=c.ML_TREES, max_samples=min(c.ML_SAMPLE, len(learn)), random_state=c.ML_SEED)
-        found += [s for s, score in judge(forest, learn, judged) if score >= c.ML_LIMIT and s.high]
+        found += [s for s, score in judge(forest, learn, judged) if score >= c.ML_LIMIT and s.far]
     return {"text": "", "sessions": sorted(found, key=lambda s: s.actions[0].when)}
 
 
@@ -69,6 +70,10 @@ def judge(forest, learn, judged):
     for s, (row, days) in zip(judged, new):
         s.numbers, s.normal, s.other_days = row, normal, days
         s.high = tuple(i for i, (value, (_, often)) in enumerate(zip(row, normal)) if value > often)
+        # A forest gives a long normal session almost the same score as 50 changes, because both lie outside what it has seen.
+        # So a high score is not enough: the numbers must also be far from normal, by the same limits as in outliers.py
+        s.far = (any(row[i] >= max(least, c.AMOUNT_TIMES * normal[i][1]) for i, least in zip((CHANGES, DOWNLOADS), c.AMOUNT_LEAST.values()))
+                 or row[AWAY] >= normal[AWAY][1] + c.HOUR_NEAR_MIN / 60)
     return list(zip(judged, scores.tolist()))
 
 
