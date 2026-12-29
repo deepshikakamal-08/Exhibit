@@ -38,7 +38,8 @@ def test_new_device_with_two_typing_mistakes(clean):  # noqa: F811
     assert states(found) == {"New device": FITS, "Typing mistakes": FITS, "Shared password": FITS, "System outage": WEAKENED}
     assert len(found["Typing mistakes"]["evidence"]) == 2 and "Failed password for staff02" in raw(result, found["Typing mistakes"])[0]
     assert "Accepted password" in raw(result, found["System outage"])[0]
-    assert set(found["not_relevant"]) == {"Forgotten password", "Shared address", "Logging failure", "Normal work"}
+    assert set(found["not_relevant"]) == {"Forgotten password", "Shared address", "Logging failure", "Normal work",
+                                          "Exam work", "Repeated clicks", "Late work"}
 
 
 def test_forgotten_password(clean):  # noqa: F811

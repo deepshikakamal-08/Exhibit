@@ -15,6 +15,7 @@ class Action:
     ip_by_time_only: bool = False  # address taken from a firewall line that matches in time, nothing else
     verdict: str | None = None     # guessing | attack | review, set by scoring.py
     unusual: list = field(default_factory=list)  # plain words, for actions that need review
+    outliers: list = field(default_factory=list)  # from outliers.py: too many, or at an odd hour
     signs: dict = field(default_factory=dict)    # signs of password guessing that support the verdict, in plain words
     during: list | None = None     # the wave of password guessing this login happened in
 

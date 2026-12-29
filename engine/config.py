@@ -42,6 +42,7 @@ POINTS_NO_AUTH_LINE = 20
 POINTS_MASS_GUESSING = 40
 POINTS_LOGIN_DURING_GUESSING = 40
 # Score: rarity points
+POINTS_OUTLIER = 40      # enough for a review, whatever else is there
 POINTS_NEW_ADDRESS = 25
 POINTS_RARE_HOUR = 15
 
@@ -55,6 +56,16 @@ MIN_USER_HISTORY = 20       # earlier actions needed before "new address" means 
 MIN_HISTORY = 100           # actions needed before "rare hour" means anything
 RARE_HOUR_SHARE = 0.02
 SUSPICIOUS = 40             # score that marks an event as suspicious
+
+# Unusual amounts and hours (outliers.py). An account must stand out from its own other days and from other staff
+AMOUNT_LEAST = {"edit": 10, "download": 5}  # fewer than this in one hour is never unusual
+AMOUNT_TIMES = 3         # at least this many times the usual busiest hour
+BUSY_COLLEAGUES = 2      # this many colleagues just as busy on the same day look like an exam day
+HOUR_NEAR_MIN = 120      # work this close to the usual hours is never at an odd hour
+COMPARE_DAYS = 3         # other days, and other accounts, needed before a comparison means anything
+COMPARE_STAFF = 3
+SESSION_S = 12 * 3600    # the login shown with unusual work is at most this much earlier
+MANY_LISTED = 6          # with more equal actions than this, a finding gives the first and last time only
 
 # Defence Mode: where an innocent explanation becomes less likely
 TYPING_MISTAKES = 5      # more failed logins in a row than this are many for typing mistakes

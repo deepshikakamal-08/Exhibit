@@ -6,13 +6,13 @@ which means password guessing. A new device, an odd hour or a missing line is no
 from collections import Counter, defaultdict
 
 from . import config as c
-from . import guessing
+from . import guessing, outliers
 
 RARE_HOUR = "almost nobody works at this hour"
 
 
 def score(actions, sources):
-    """Sets the points and the verdict of every action. Returns the waves of mass password guessing."""
+    """Sets the points and the verdict of every action. Returns the waves of mass password guessing, and whether amounts could be compared."""
     known = [a for a in actions if a.kind]
     waves = guessing.find(known)
     wave_of = {id(a): w for w in waves for a in w}
@@ -91,15 +91,35 @@ def score(actions, sources):
         history[a.user] += not in_wave
         all_points.append((a, points))
 
+    found, compared = outliers.find(ordinary)
+    for o in found:
+        for a in o.group:
+            a.outliers.append(o)
+        _mark_login(o, ordinary)
+
     for a, points in all_points:
         total = sum(p for p, _ in points)
+        # An unusual amount or hour can be normal work, so it asks for a review and never helps to make an attack
+        points += [(c.POINTS_OUTLIER, o.text) for o in a.outliers]
         reasons = [f"+{p} {why}" for p, why in points]
         if total >= c.SUSPICIOUS:
             a.signs = {kind: text for t, kind, text in signs.get(a.ip, []) if abs((a.when - t).total_seconds()) <= c.NEW_ADDRESS_S}
             a.verdict = "guessing" if id(a) in wave_of else "attack" if a.signs else "review"
-            if a.verdict == "review":
+        elif a.outliers:
+            a.verdict, total = "review", sum(p for p, _ in points)
+        if a.verdict == "review":
+            if total >= c.SUSPICIOUS:
                 reasons.append(f"Held at {c.SUSPICIOUS - 1}, not {total}: unusual, but nothing else supports an attack")
                 total = c.SUSPICIOUS - 1
         for e in a.lines.values():
             e.score, e.reasons = total, reasons
-    return waves
+    return waves, compared
+
+
+def _mark_login(outlier, actions):
+    """The login that the unusual work belongs to, so the case shows how it began."""
+    first = outlier.group[0]
+    logins = [a for a in actions if a.login_result == "login_ok" and a.user == first.user and a.ip == first.ip
+              and 0 <= (first.when - a.when).total_seconds() <= c.SESSION_S]
+    if logins and not logins[-1].verdict:
+        logins[-1].verdict = "review"

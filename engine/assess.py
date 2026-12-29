@@ -1,10 +1,12 @@
 """Was it an attack? A judgement from fixed rules, kept apart from the facts in claims.py. It never changes a claim."""
 from .models import LOG_NAMES, in_words
+from .scoring import RARE_HOUR
 
 
-def assess(actions, waves, lost, ai_text=False):
+def assess(actions, waves, lost, ai_text=False, compared=True):
     """verdict: attack | review | nothing | unknown (a log is lost, so silence means nothing).
-    ai_text: a line holds text that looks like an instruction to an AI. That needs a person, but is not a sign of guessing."""
+    ai_text: a line holds text that looks like an instruction to an AI. That needs a person, but is not a sign of guessing.
+    compared: there was enough to compare amounts and hours with."""
     attack = [a for a in actions if a.verdict == "attack"]
     review = [a for a in actions if a.verdict == "review"]
     reasons = []
@@ -21,6 +23,8 @@ def assess(actions, waves, lost, ai_text=False):
         verdict = "review"
         reasons = [*_unusual(review), _failures(actions, review, lost)]
         note = "It may be the real user, for example on a new device. A person should check."
+        if any(a.outliers for a in review):
+            note = "It may be normal work, such as entering marks after an exam or before a deadline. A person should check."
     elif lost:
         verdict, note = "unknown", "This is not a clean result. Nothing unusual was found in what remains, which shows very little."
     elif ai_text:
@@ -28,6 +32,8 @@ def assess(actions, waves, lost, ai_text=False):
     else:
         verdict, reasons = "nothing", ["No activity in these logs breaks the rules for unusual behaviour."]
         note = "This does not show that nothing happened. Some deletions leave no trace."
+    if not compared and verdict != "attack":
+        reasons.append("Amounts and hours could not be compared: there are too few accounts and days in these logs.")
     if ai_text:
         reasons.append("Some log text looks like an instruction to an AI.")
     if lost:
@@ -48,9 +54,14 @@ def _failures(actions, review, lost):
 
 
 def _unusual(group):
-    """One sentence for each account and address."""
+    """One sentence for each unusual amount or hour, then one for each account and address with other reasons."""
+    texts = list(dict.fromkeys(o.text for a in group for o in a.outliers))
+    outlying = {(a.user, a.ip) for a in group if a.outliers}
     found = {}
     for a in group:
+        # An outlier has said it already, and the login before it is shown only to tell how the work began
+        if (a.user, a.ip) in outlying and not set(a.unusual) - {RARE_HOUR}:
+            continue
         found.setdefault((a.user, a.ip or "an unknown address"), {}).update(dict.fromkeys(a.unusual))
-    return [f"{user} was active from {where}: {in_words(list(why)) or 'several small things add up'}."
+    return texts + [f"{user} was active from {where}: {in_words(list(why)) or 'several small things add up'}."
             for (user, where), why in found.items()]

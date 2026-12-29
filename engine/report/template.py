@@ -13,6 +13,7 @@ from ..models import LOG_NAMES, clock_time, in_words
 LEAD = {"entry": ("guessing", "login"), "action": ("edit", "download", "view"), "impact": ("edit", "download")}  # as on the cards
 SAME_IN_A_ROW = 4   # this many equal actions in a row become one line of the timeline
 MAX_TIMELINE = 60
+MOST_UNUSUAL = 4    # unusual amounts and hours in the summary. All of them are in the findings
 VERDICT = {
     "attack": "The logs point to a likely attack. Fixed rules decide this, and it is not proof.",
     "review": "The logs show unusual activity that needs review. Nothing in these logs marks it as an attack.",
@@ -41,7 +42,8 @@ def items(case):
     main = [x for x in claims if case["assessment"]["verdict"] != "attack" or not x["review"]]
     leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] != instructions.TOPIC], stage) for stage in LEAD]
     hidden = [x for x in claims if x["topic"] == instructions.TOPIC]
-    for x in {x["id"]: x for x in [*lost, *leads, *hidden] if x}.values():
+    unusual = [x for x in main if x["topic"] == "unusual"][:MOST_UNUSUAL]
+    for x in {x["id"]: x for x in [*lost, *unusual, *leads, *hidden] if x}.values():
         add_claim("summary", x)
     open_claims = [x for x in claims if x["status"] == "not_proven"]
     if len(open_claims) < len(claims):

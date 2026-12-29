@@ -82,9 +82,15 @@ def test_lost_log_on_a_quiet_week_is_not_called_clean_and_accuses_nobody(clean, 
     assert not any(e["score"] >= config.SUSPICIOUS for e in result["events"])
 
 
-def test_login_log_and_firewall_log_both_lost(attack):  # noqa: F811
-    """No address is left anywhere, so nobody can be singled out. The changes themselves are still reported."""
+def test_login_log_and_firewall_log_both_lost(attack, clean):  # noqa: F811
+    """No address is left anywhere, so nobody can be called an attacker. Work at 2 AM still stands out by its hour."""
     result = run({**attack, "auth.log": b"", "firewall.log": b""})
+    assert result["assessment"]["verdict"] == "review" and "missing or incomplete" in " ".join(result["assessment"]["reasons"])
+    assert one(result, "staff07 changed marks 3 times and")["review"] and not any(c["attack_ids"] for c in result["claims"])
+    assert "cannot be judged" in one(result, "The login log ")["text"]
+    # In a quiet week nobody stands out. The changes themselves are still reported
+    result = run({**clean, "auth.log": b"", "firewall.log": b""})
+    assert result["assessment"]["verdict"] == "unknown"
     assert any("mark changes by" in t for t in texts(result, "action"))
     assert any("downloads of all marks by" in t for t in texts(result, "action"))
     assert "cannot be judged" in one(result, "The login log ")["text"]

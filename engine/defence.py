@@ -14,7 +14,7 @@ from .models import LOG_NAMES, in_words
 from .scoring import RARE_HOUR
 
 NAMES = ("New device", "Typing mistakes", "Forgotten password", "Shared address", "Shared password", "System outage",
-         "Logging failure", "Normal work")
+         "Logging failure", "Normal work", "Exam work", "Repeated clicks", "Late work")
 STATES = ("fits", "weakened", "ruled_out")
 MAX_LINES = 8
 
@@ -55,8 +55,8 @@ def _explanations(logs, claim, kind, group):
     failed = [f for f in logs.failed if first.ip and f.ip == first.ip and 0 <= _seconds(f, first) <= c.NEAR_LOGIN_S]
     others = _other_names(logs, failed, first.user)
     same = [_new_device(logs, group, others), _shared_password(first.user, failed, others), _logging_failure(logs, claim, group)]
-    if kind in ("view", "edit", "download"):
-        return [_normal_work(logs, kind, group), *same]
+    if kind in ("view", "edit", "download", "unusual"):
+        return [_normal_work(logs, kind, group), *_unusual_work(group), *same]
     own = [f for f in failed if f.user == first.user]
     return [*same, _typing(first, failed, others), _forgotten(own) if len(own) >= c.MANY_FAILURES else None,
             _shared_address(logs, [*failed, first], group), _outage(logs, failed, first)]
@@ -245,15 +245,44 @@ def _logging_failure(logs, claim, group):
     return _say("Logging failure", "fits", why, affected, settle, ("process", "file", "auth", "network"))
 
 
+def _unusual_work(group):
+    """The innocent side of too many actions in a short time, and of work at an odd hour."""
+    who = _users(group)
+    much = [a for a in group if any(o.kind == "amount" for o in a.outliers)]
+    edits, downloads = ([a for a in much if a.kind == kind] for kind in ("edit", "download"))
+    late = [a for a in group if any(o.kind == "hour" for o in a.outliers)]
+    if edits:
+        settle = f"Ask the exam office whether {who} had marks to enter then, and compare them with the paper mark lists."
+        named = [a for a in edits if "file" in a.lines]
+        marks = len({a.lines["file"].object for a in named})
+        went = f"{_count(len(named), 'change')} went to {'' if marks * 2 >= len(named) else 'only '}{_count(marks, 'different mark')}."
+        if not named:
+            yield _say("Exam work", "fits", "Entering a list of marks after an exam looks the same. No remaining line names the marks.", edits, settle)
+        elif marks * 2 >= len(named):
+            yield _say("Exam work", "fits", f"{went} Entering a list of marks after an exam looks the same.", named, settle, ("file",))
+        else:
+            yield _say("Exam work", "weakened", f"{went} A list entered after an exam usually has each mark once.", named, settle, ("file",))
+    if downloads:
+        yield _say("Repeated clicks", "fits", "A download that seems to do nothing is often clicked again. The logs do not show whether the "
+                                              "files were saved.", downloads, f"Ask {who}, and look in the download folder of that computer.")
+    if late:
+        yield _say("Late work", "fits", "Work before a deadline, or from home at night, looks the same.", late,
+                   f"Ask {who} and the exam office whether there was a deadline.")
+
+
 def _normal_work(logs, kind, group):
     who = _users(group)
+    kind = group[0].kind if kind == "unusual" else kind
     what = {"view": "opened the marks page", "edit": "changed marks", "download": "downloaded all marks"}[kind]
     settle = f"Ask {who} and the exam office whether this was expected."
     earlier = [a for a in logs.actions if a.user == group[0].user and a.verdict is None and a.when < group[0].when]
     same = [a for a in earlier if a.kind == kind]
-    odd = [a for a in group if RARE_HOUR in a.unusual]
+    odd = [a for a in group if RARE_HOUR in a.unusual or any(o.kind == "hour" for o in a.outliers)]
+    many = [a for a in group if any(o.kind == "amount" for o in a.outliers)]
     if odd:
         return _say("Normal work", "weakened", f"{group[0].user} {what} at an hour when almost nobody works.", odd, settle)
+    if many:
+        return _say("Normal work", "weakened", f"{group[0].user} {what} far more often in a short time than on usual days.", many, settle)
     if same:
         return _say("Normal work", "fits", f"{group[0].user} also {what} {_count(len(same), 'time')} earlier in these logs, so it can be part of the job.",
                     same, settle)

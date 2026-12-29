@@ -19,10 +19,15 @@ def count(n, word):
 
 
 def times(group):
-    """'at 29 Dec 2026 15:52:12 IST', or 'at 15:52:12 and 15:52:19 IST on 29 Dec 2026'."""
+    """'at 29 Dec 2026 15:52:12 IST', 'at 15:52:12 and 15:52:19 IST on 29 Dec 2026', or 'between ...' for many."""
     local = [a.when.astimezone(c.LOCAL_ZONE) for a in group]
     if len(group) == 1:
         return f"at {clock_time(group[0].when)}"
+    if len(group) > c.MANY_LISTED:
+        first, last = local[0], local[-1]
+        if first.date() == last.date():
+            return f"between {first:%H:%M:%S} and {last:%H:%M:%S} IST on {first:%d %b %Y}"
+        return f"between {first:%d %b %Y %H:%M:%S} and {last:%d %b %Y %H:%M:%S} IST"
     if len({t.date() for t in local}) == 1:
         return f"at {in_words([f'{t:%H:%M:%S}' for t in local])} IST on {local[0]:%d %b %Y}"
     return f"at {in_words([f'{t:%d %b %Y %H:%M:%S}' for t in local])} IST"
@@ -267,6 +272,9 @@ def _login(add, a, where, attack=(), topic="login"):
 
 
 def _actions(add, where, group):
+    for o in {id(o): o for a in group for o in a.outliers}.values():
+        add("action", o.text, o.group, ALL_LOGS, topic="unusual", about=("unusual", o.group),
+            why="Fixed rules compare amounts and hours. This may be normal work.")
     for user, views in by([a for a in group if a.kind == "view"], lambda a: a.user).items():
         add("action", f"{user} opened the marks page {count(len(views), 'time')} from {where}.", views, ALL_LOGS,
             ["T1213"], address=True, topic="view")
@@ -275,7 +283,13 @@ def _actions(add, where, group):
         what = "a mark" if len(mine) == 1 else f"marks{repeat(mine)},"
         add("action", f"{user} changed {what} {times(mine)}.", mine, ALL_LOGS, ["T1565.001"], topic="edit")
     # Only the file log says which mark. The other logs only show that some mark was edited
-    for target, same in by(edits, _target).items():
+    marks = by(edits, _target)
+    if len(marks) > c.MANY_LISTED:  # one sentence instead of one for each mark
+        named = [a for a in edits if _target(a)]
+        add("action", f"The file log names {len(marks) - (None in marks):,} different marks in {len(named):,} of these changes.",
+            named, ("file",), ["T1565.001"])
+        marks = {None: marks[None]} if None in marks else {}
+    for target, same in marks.items():
         if target:
             add("action", f"The changed mark was {target}, {times(same)}.", same, ("file",), ["T1565.001"])
         else:
@@ -300,8 +314,13 @@ def _impact(add, where, group):
             ("auth", "file", "process"), ["T1565.001"], address=True, topic="edit")
     downloads = [a for a in group if a.kind == "download"]
     if downloads:
-        sizes = in_words([a.lines["network"].object.split(", ")[-1] if "network" in a.lines else "size unknown"
-                          for a in downloads])
+        sizes = [a.lines["network"].object.split(", ")[-1] if "network" in a.lines else "size unknown" for a in downloads]
+        if len(sizes) > c.MANY_LISTED:
+            known = sorted({int(s.split()[0]) for s in sizes if s != "size unknown"})
+            sizes = ["size unknown for some"] * ("size unknown" in sizes)
+            if known:
+                sizes.insert(0, f"{known[0]} bytes each" if len(known) == 1 else f"{known[0]} to {known[-1]} bytes each")
+        sizes = in_words(sizes)
         add("impact", f"The marks zip was sent to {where}{repeat(downloads)} {times(downloads)} ({sizes}).", downloads,
             ("auth", "network"), address=True, topic="download")
     if not edits and not downloads:

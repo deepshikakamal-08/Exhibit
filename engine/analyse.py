@@ -67,7 +67,7 @@ def steps(files, now=None):
     events.sort(key=lambda e: (e.when, e.source, e.line))
     joined = actions.join(events, clock_ok or clock_status == "estimated")
     lost = lost_logs(events, present)
-    waves = scoring.score(joined, {e.source for e in events} - set(lost))  # a lost log cannot count against anyone
+    waves, compared = scoring.score(joined, {e.source for e in events} - set(lost))  # a lost log cannot count against anyone
     bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
     found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
     yield "gaps", len(found_gaps)
@@ -86,7 +86,7 @@ def steps(files, now=None):
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],
-            "assessment": assess.assess(joined, waves, lost, ai_text),
+            "assessment": assess.assess(joined, waves, lost, ai_text, compared),
             "claims": [asdict(x) for x in conclusions],
             "challenges": defence.challenge(conclusions, subjects, joined, found_gaps, touched, lost),
             # Which lines were joined as one action. Screens may only draw these links
