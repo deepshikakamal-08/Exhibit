@@ -1,8 +1,8 @@
 # Exhibit A — Team Zero Downtime (Ooty Hacks 2026)
 
 ## 0. Status (update after each part)
-- Part A, fake exam portal: BUILT, waiting for "next"
-- Part B, engine: not started
+- Part A, fake exam portal: DONE
+- Part B, engine: DONE. Next: web screens (teammate), built from docs/sample_case.json
 - CUT, do not build: Exhibit A login, dashboard, landing page
   (the fake portal still has its own login page, because that is what gets attacked)
 
@@ -35,6 +35,18 @@
 - Every gap note allows for both causes: "deleted or never logged".
 - Marks values are not logged, so any claim about old or new marks is not_proven.
 - Unknown source: return an unknown value, never a guess.
+
+### Engine layout (`venv\Scripts\python.exe -m engine`, http://127.0.0.1:8001)
+- `engine/parsers/`: one file per log format, turns lines into Events and nothing else.
+  To add a format, write a module there and list it in `PARSERS`. Analysis code must never read a raw format.
+- `analyse.py` runs: `clocks.py` > `actions.py` (joins lines about the same action) > `scoring.py` > `gaps.py` > `claims.py`
+- `actions.py` `kind_of()` holds the portal's action words. A new source needs its words added there.
+- `cases.py` stores read-only originals and hashes. `api.py` is the web API. Limits and points are in `config.py`.
+- `tests/evaluate.py --sample` measures a run against the answer key and rewrites docs/sample_case.json.
+- ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.
+- Known limits: an action removed from every log with nothing after it, or with both counters renumbered,
+  leaves no trace. Both are recorded as tests.
+- Web screens must show log text as plain text, never as HTML.
 
 ## 4. How to work with me
 - Explain changes in simple words. Keep code small and readable for judges.

@@ -1,0 +1,48 @@
+"""Raw files in, full analysis out. No web code and no disk access here."""
+from dataclasses import asdict
+from datetime import datetime, timezone
+
+from . import actions, claims, clocks, gaps, scoring
+from .parsers import auth, detect, parse_file
+
+
+class CaseError(ValueError):
+    """The upload cannot be analysed. The message is safe to show."""
+
+
+def analyse(files, now=None):
+    """files: list of (name, bytes)."""
+    now = now or datetime.now(timezone.utc)
+    chosen = [(name, data, detect(name, data, now)) for name, data in files]
+    used = [p.SOURCE for _, _, p in chosen if p]
+    if len(used) != len(set(used)):
+        raise CaseError("Two files look like the same kind of log. Upload one of each.")
+
+    # auth.log has no year, so read it last and use the newest date in the other logs as a guide
+    chosen.sort(key=lambda item: item[2] is auth)
+    events, reports, latest = [], {}, None
+    for name, data, parser in chosen:
+        if parser is None:
+            reports[name] = {"name": name, "source": "unknown", "events": 0, "bad_lines": [],
+                             "note": "Unknown log format. Nothing was read from this file."}
+            continue
+        found, counts = parse_file(parser, name, data, latest or now)
+        events += found
+        reports[name] = {"name": name, "source": parser.SOURCE, **counts}
+        if parser is not auth and found:
+            newest = max(e.when for e in found)
+            latest = max(latest, newest) if latest else newest
+
+    present = [s for s in ("auth", "file", "process", "network") if s in used]
+    clock_report = clocks.correct(events, present)
+    clock_ok = any(x["source"] == "network" and x["status"] == "corrected" for x in clock_report)
+    events.sort(key=lambda e: (e.when, e.source, e.line))
+    joined = actions.join(events, clock_ok)
+    scoring.score(joined, {e.source for e in events})  # an empty log cannot count against anyone
+    bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
+    found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
+    return {"files": [reports[name] for name, _ in files],
+            "clocks": clock_report,
+            "events": [e.report() for e in events],
+            "gaps": [asdict(g) for g in found_gaps],
+            "claims": [asdict(x) for x in claims.build(joined, found_gaps, touched)]}

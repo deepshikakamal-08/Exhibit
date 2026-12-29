@@ -1,0 +1,102 @@
+"""Joins lines from different logs that describe the same action."""
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from . import config as c
+
+
+@dataclass
+class Action:
+    kind: str | None  # login | view | edit | download, None if unknown
+    user: str | None
+    when: object
+    lines: dict = field(default_factory=dict)  # source -> Event
+    ip: str | None = None
+    ip_by_time_only: bool = False  # address taken from a firewall line that matches in time, nothing else
+
+    @property
+    def login_result(self):
+        """login_ok, login_failed or None. file_audit cannot tell, it only shows the user list was read."""
+        if self.kind != "login":
+            return None
+        if "auth" in self.lines:
+            return self.lines["auth"].action
+        if "process" in self.lines:
+            return self.lines["process"].object.removeprefix("portal ")
+        return None
+
+
+def kind_of(e):
+    """What sort of action a line describes, or None if we do not know."""
+    names = {"login_ok": "login", "login_failed": "login", "view_marks": "view",
+             "edit_mark": "edit", "download_marks": "download"}
+    if e.source == "auth":
+        return names.get(e.action)
+    if e.source == "process":
+        if "zip_marks.py" in e.object:
+            return "download"
+        return names.get(e.object.removeprefix("portal "))
+    if e.source == "file":
+        if e.action == "read":
+            return {"data/users.json": "login", "data/marks.csv": "view"}.get(e.object)
+        return {"modify": "edit", "export": "download"}.get(e.action)
+    return None
+
+
+def apart(a, b):
+    """Whole seconds between two times. Some logs keep only whole seconds."""
+    return abs(int(a.timestamp()) - int(b.timestamp()))
+
+
+def join(events, network_clock_ok):
+    actions, open_actions = [], defaultdict(list)
+    for e in events:  # already in time order
+        kind = kind_of(e)
+        if not kind:
+            continue
+        recent = open_actions[kind, e.user] = [a for a in open_actions[kind, e.user]
+                                               if apart(a.when, e.when) <= c.SAME_ACTION_S]
+        action = next((a for a in recent if e.source not in a.lines), None)
+        if not action:
+            action = Action(kind, e.user, e.when)
+            actions.append(action)
+            recent.append(action)
+        action.lines[e.source] = e
+        if e.source == "auth":
+            action.ip = e.src_ip
+    if network_clock_ok:
+        _join_network(actions, [e for e in events if e.source == "network"])
+    return sorted(actions, key=lambda a: a.when)
+
+
+def _join_network(actions, network):
+    by_client, no_auth = defaultdict(list), defaultdict(list)
+    for a in actions:
+        if "auth" in a.lines:
+            by_client[a.ip, a.lines["auth"].port].append(a)
+        else:
+            no_auth[int(a.when.timestamp())].append(a)
+    left = []
+    for e in network:
+        match = [a for a in by_client[e.src_ip, e.port]
+                 if "network" not in a.lines and apart(a.when, e.when) <= c.SAME_ACTION_S]
+        if match:
+            min(match, key=lambda a: apart(a.when, e.when)).lines["network"] = e
+        else:
+            left.append(e)
+
+    # No auth line means no address to match on. Accept a time match only when every spare firewall line
+    # near that moment comes from one address, so the address is not a choice between several
+    def near(e):
+        second = int(e.when.timestamp())
+        return [a for s in range(second - c.SAME_ACTION_S, second + c.SAME_ACTION_S + 1) for a in no_auth.get(s, [])]
+
+    for e in left:
+        candidates = [a for a in near(e) if "network" not in a.lines]
+        addresses = {o.src_ip for o in left if apart(o.when, e.when) <= 2 * c.SAME_ACTION_S and near(o)}
+        if candidates and len(addresses) == 1:
+            action = min(candidates, key=lambda a: apart(a.when, e.when))
+            action.lines["network"] = e
+            action.ip, action.ip_by_time_only = e.src_ip, True
+        else:
+            actions.append(Action(None, None, e.when, {"network": e}, e.src_ip))

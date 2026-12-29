@@ -108,7 +108,8 @@ def build(attack=False, end=None):
     steps, removed, failures = [], [], []
     seq, record_no = c.FIRST_SEQ, c.FIRST_RECORD_NO
     for e in events:
-        for name, line in logs.format_lines(e, seq, record_no).items():
+        written = logs.format_lines(e, seq, record_no)
+        for name, line in written.items():
             if name == e.get("lost_in"):
                 failures.append({"file": name, "line": line, "number_used": e["number_used"]})
             elif (name, e.get("step")) in DELETED:
@@ -118,7 +119,8 @@ def build(attack=False, end=None):
         if "step" in e:
             steps.append({"step": e["step"], "what": e["note"], "true_time": e["when"].isoformat(),
                           "action": e["action"], "user": e["user"], "src_ip": e["src_ip"],
-                          "src_port": e["src_port"], "seq": seq, "record_no": record_no})
+                          "src_port": e["src_port"], "seq": seq, "record_no": record_no,
+                          "lines": written})
         # A failed write sometimes uses up its number and sometimes does not
         skipped = e.get("lost_in") if e.get("number_used") is False else None
         seq += skipped != "firewall.log"

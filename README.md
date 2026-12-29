@@ -13,4 +13,19 @@ venv\Scripts\python.exe -m portal
 It prints a URL and a QR code. A phone on the same Wi-Fi can open it.
 The portal is weak on purpose. Run it only on a network you trust, and stop it after the demo.
 
+## Run the engine
+With the same setup, start `venv\Scripts\python.exe -m engine`, then open http://127.0.0.1:8001/docs
+(that test page needs internet, the engine itself works offline).
+
+| Request | What it does |
+|---|---|
+| `POST /cases` | analyse up to 4 uploaded logs |
+| `POST /cases/live` | analyse a copy of the portal's current logs |
+| `GET /cases/{id}` | the case, with every file hash checked again |
+
+[docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.
+
+## Tests
+`venv\Scripts\python.exe -m pytest tests -q`
+
 The logs, the reset command and the simulated parts are described in [DATA.md](DATA.md).
