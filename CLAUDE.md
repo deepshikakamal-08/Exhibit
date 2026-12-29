@@ -15,9 +15,9 @@
 - IN PROGRESS on branch hybrid (not merged): hybrid scoring. Rules decide, ML adds "Rules and ML agree" or a quiet "Worth a look" note.
   - Done: ml.py, coordinator.py, screen, Defence Mode, report, tests/test_hybrid.py, limit set on separate normal weeks
   - Bug fixed: a note said "the same on 0 of 6 other days" when it was 3 of 6, because one ordinary download broke the comparison.
-    It changed the measured numbers too, so the text of docs/ML_RESULTS.md is old until it is rewritten from weeks 200 to 209
-  - Exact next step: finish that measurement, time one investigation with and without ML (over 2 seconds: show the rules result first,
-    add ML later), run all tests, rewrite docs/ML_RESULTS.md, merge to main only if ML really helps
+    It changed the measured numbers too, so it was measured again on new weeks (docs/ML_RESULTS.md)
+  - Measured on weeks 200 to 209: misuse found 107 to 135 of 150, false alarms 88 to 90 of 200. ML adds 0.8 s, so no separate loading is needed
+  - Exact next step: run all tests, then merge to main
 - After that: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -81,7 +81,7 @@
   Known misses: the same burst on half of the days or more, and work spread thinly over a day.
 - `ml.py` (Isolation Forest, one row per work session) judges each account with a forest that learned only from other accounts. It does not know
   what the rules said. A note needs a high score and numbers far from normal. `coordinator.py` puts rules and ML together, after the rules are done.
-- `tests/ml_limit.py` sets ML_LIMIT on normal weeks 2000 to 2099 only. `tests/ml_results.py` measures weeks 100 to 109. Never tune on those.
+- `tests/ml_limit.py` sets ML_LIMIT on normal weeks 2000 to 2099 only. `tests/ml_results.py` measures weeks 200 to 209. Never tune on those.
 - Without scikit-learn, or with too little history, the case says "Rules only" and everything else stays the same.
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
