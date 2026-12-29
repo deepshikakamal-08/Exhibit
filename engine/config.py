@@ -22,6 +22,16 @@ WINDOWS_RAW_CHARS = 400      # lines that no finding cites are sent to the scree
 RIGHT_AFTER_S = 60           # a program started this soon after a remote login, in that login's own session
 SAME_USER_S = 10             # the same without a session number: linked by account and time only
 MANY_SKIPS = 50              # a log with more skips in its numbers than this gets one gap for all of them
+# Password spraying: one source fails on many accounts, with 1 or 2 tries on each. The window is FAILURE_WINDOW_S, 10 minutes:
+# a sprayer goes through the whole list at once and then waits, so that no account is locked
+SPRAY_ACCOUNTS = 5           # one person has one or two accounts, a shared desk or classroom computer sees perhaps 3 or 4 people mistype
+SPRAY_TRIES = 2              # more tries on one account are a forgotten password, or guessing, which has its own rule
+# Kerberoasting: one account asks for weakly encrypted tickets of several service accounts
+ROAST_SERVICES = 4           # most services run as a computer account ($) and do not count. An office user may start 2 or 3 old programs at login
+ROAST_WINDOW_S = 10 * 60     # normal use of services is spread over the day
+# Share discovery: one account opens shares on several computers. Only ever "needs review", so the limits may be sensitive
+SHARE_COMPUTERS = 3          # normal is one file server, sometimes two. Shares that every login opens do not count
+SHARE_WINDOW_S = 2 * 60      # a tool needs seconds. A person who opens folders by hand is slower
 POINTS_REMOTE_PROGRAM = 25
 POINTS_NEW_ACCOUNT = 35
 
