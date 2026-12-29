@@ -44,6 +44,9 @@ export function Gaps({ current, events, onOpen }: Props) {
         <>
           <TextButton onClick={() => setAll(!all)}>{all ? "Hide" : "Show"} {plural(other.length, "other gap")}</TextButton>
           {all && <div className="mt-4">{list(other)}</div>}
+          {current.counts.gaps > current.gaps.length && (
+            <p className="mt-3 text-lg">Only {current.gaps.length} of {current.counts.gaps.toLocaleString("en-IN")} gaps are sent to this screen, those linked to a finding first.</p>
+          )}
         </>
       )}
     </Section>

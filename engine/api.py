@@ -15,7 +15,16 @@ from .analyse import CaseError
 from .search import SearchError
 
 mimetypes.add_type("text/javascript", ".js")  # some Windows setups register .js as plain text
-app = FastAPI(title="Exhibit A engine")
+
+
+class PlainJson(JSONResponse):
+    """Plain ASCII, so a log line with half a character in it can still be sent. One such line must not hide a whole case."""
+
+    def render(self, content):
+        return json.dumps(content, allow_nan=False, separators=(",", ":")).encode()
+
+
+app = FastAPI(title="Exhibit A engine", default_response_class=PlainJson)
 
 
 def answer(get_files, stream, short):
@@ -49,14 +58,14 @@ def live_status():
 
 @app.exception_handler(sqlite3.Error)
 def database_problem(request, problem):
-    return JSONResponse({"detail": f"The database of saved cases cannot be read ({problem}). New logs can still be investigated."}, 503)
+    return PlainJson({"detail": f"The database of saved cases cannot be read ({problem}). New logs can still be investigated."}, 503)
 
 
 @app.exception_handler(ValueError)
 def wrong_request(request, problem):
     if not isinstance(problem, (CaseError, SearchError)):  # only these two have messages meant for the screen
         raise problem
-    return JSONResponse({"detail": str(problem)}, 400)
+    return PlainJson({"detail": str(problem)}, 400)
 
 
 def found(answered):

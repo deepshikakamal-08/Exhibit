@@ -36,7 +36,8 @@ export interface Clock {
 export interface CaseFile {
   name: string; source: Source | "unknown"; events: number; size: number; note?: string;
   other_events?: number; other_kinds?: { log: string; event_id: number; count: number }[]; copies?: number; // Windows event files
-  bad_lines: { line: number; reason: string; raw: string }[];
+  bad_lines: { line: number; reason: string; raw: string }[]; // the first 50
+  bad_lines_total: number;
   sha256: string; sha256_now: string | null; hash_ok: boolean;
 }
 
@@ -78,7 +79,18 @@ export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
   ml?: SecondOpinion; // absent in cases stored before ML was added
+  // The browser gets the findings and the lines they need. All other lines come in pages. See engine/brief.py
+  counts: { events: number; flagged: number; gaps: number; actions: number; sources: Partial<Record<Source, number>> };
+  marks: [id: string, source: Source, time: number, line: number, main: 0 | 1][]; // dots for the board, for lines that are not in `events`
+  known: { user: string[]; action: string[]; log: string[]; from: string | null; to: string | null };
+  saved: boolean; not_saved_because: string;
 }
+
+/** One page of lines, in time order. */
+export interface LogPage { events: LogEvent[]; total: number; page: number; pages: number; size: number }
+
+export interface PastCase { id: string; created_utc: string; kind: "windows" | null; names: string[]; verdict: Assessment["verdict"]; lines: number; findings: number }
+export interface PastCases { cases: PastCase[]; total: number }
 
 /** One sentence of the report. Only `text` can come from the AI, everything else is the engine's. */
 export interface ReportLine {

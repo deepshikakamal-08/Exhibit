@@ -18,7 +18,7 @@ IMPORT_FILE_BYTES = 512 * 1024 * 1024  # for python -m engine.import_logs, which
 
 # What the browser gets first (brief.py), and the search
 FIRST_ACTIONS = 500      # joined actions drawn on the evidence board. All others are dots
-FIRST_GAPS = 500
+FIRST_GAPS = 200         # those linked to a finding come first
 FIRST_GAP_LINES = 12     # lines behind one gap that the screen links to
 FIRST_BAD_LINES = 50
 BOARD_STEPS = 600        # the board is about 1,200 pixels wide, so more dots than this would cover each other

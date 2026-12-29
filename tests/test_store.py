@@ -190,6 +190,15 @@ def test_values_sqlite_cannot_hold(tmp_path, monkeypatch):
     db.close()
 
 
+@pytest.mark.parametrize("query", ["", "?short=true", "?short=true&stream=true"])
+def test_half_a_character_does_not_hide_a_case(client, query):
+    row = b'{"time": "2026-12-22T13:39:17.109Z", "record_no": 1, "pid": 1, "ppid": 1, "command": "portal login_ok", "user": "a\\ud800b"}\n'
+    answer = client.post(f"/cases{query}", files=[("files", ("process.jsonl", row))])
+    assert answer.status_code == 200
+    case = client.get("/cases").json()["cases"][0]
+    assert find(client, case).json()["events"][0]["user"] == client.get(f"/cases/{case['id']}").json()["events"][0]["user"] == "a\ud800b"
+
+
 def test_no_value_is_ever_written_into_sql():
     """Only fixed names may be put into a statement. Checked by reading the code."""
     code = (ROOT / "engine/store.py").read_text(encoding="utf-8")

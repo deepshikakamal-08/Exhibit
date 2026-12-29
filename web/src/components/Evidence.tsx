@@ -61,7 +61,7 @@ export function EvidenceLinks({ gap, events, onOpen }: { gap: Gap; events: Map<s
           {id}
         </button>
       ))}
-      {known.length > shown.length && <span className="text-base text-soft">and {known.length - shown.length} more</span>}
+      {ids.length > shown.length && <span className="text-base text-soft">and {ids.length - shown.length} more</span>}
     </span>
   );
 }

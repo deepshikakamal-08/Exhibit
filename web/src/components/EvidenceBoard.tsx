@@ -1,7 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
+import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Dot, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
 import { clockLine, clockSentence, ist, istClock, istDay, plural, SOURCE_LABEL } from "../lib/format.ts";
-import type { Case, LogEvent, Source } from "../lib/types.ts";
+import type { Case, Source } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
 
@@ -36,6 +36,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
   // On a narrow screen the board keeps its spacing and scrolls sideways inside its frame
   const columns = (mainCount > MAX_COLUMNS ? 0 : mainCount) * COLUMN + 40;
   const width = Math.max(box, whole ? 0 : showClock ? 2 * columns + CUT : columns);
+  const more = current.counts.actions > 0 && current.marks.some((m) => m[4] === 1);
   const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock) : null), [current, box, width, whole, showClock]);
   const changed = useMemo(() => (before && !touched ? newlyMissing(before, current) : new Set<string>()), [before, current, touched]);
 
@@ -69,7 +70,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
         <div className="relative border-r border-rule" style={{ height: HEIGHT }}>
           {LANES.map((s) => {
             const file = current.files.find((f) => f.source === s);
-            const read = windows ? current.events.filter((e) => e.source === s).length : 0;
+            const read = windows ? current.counts.sources[s] ?? 0 : 0;
             return (
               <p key={s} className="absolute left-3 -translate-y-1/2 leading-tight sm:left-4" style={{ top: y(s) }}>
                 <span className="block text-lg font-bold sm:text-xl">{LANE_NAME[s]}</span>
@@ -87,6 +88,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
             showClock={showClock && canShowClock} onOpen={onOpen} />}
         </div>
       </div>
+      {more && <p className="mt-3 text-base">There are too many unusual records to draw each one. Some are left out here, all are in the timeline.</p>}
       <Legend timeOnly={!!board?.threads.some((t) => t.main && t.action.network_by_time_only)} spread={!whole && !!board?.hasAttack && !board.crowded} />
     </Section>
   );
@@ -100,7 +102,7 @@ interface DrawingProps {
 function Drawing({ board, changed, exhibits, selection, showClock, onOpen }: DrawingProps) {
   const chosen = new Set(selection?.events);
   const chosenGaps = new Set(selection?.gaps);
-  const openEvent = (e: LogEvent) => onOpen({ title: name(e, exhibits), events: [e.id], gaps: [] });
+  const openEvent = (e: Dot) => onOpen({ title: name(e, exhibits), events: [e.id], gaps: [] });
   const openRing = (r: Ring) => onOpen({ title: `Missing record in the ${SOURCE_LABEL[r.source].toLowerCase()}`, events: [], gaps: r.gaps });
   const shift = { "--from": `${board.clockShift}px` } as CSSProperties;
 
@@ -151,7 +153,7 @@ function Drawing({ board, changed, exhibits, selection, showClock, onOpen }: Dra
   );
 }
 
-function name(e: LogEvent, exhibits: Map<string, number>) {
+function name(e: Dot, exhibits: Map<string, number>) {
   const n = exhibits.get(e.id);
   return `${n ? `Exhibit ${n}: ` : ""}${e.file}, line ${e.line}`;
 }
@@ -174,7 +176,7 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 const dots = (marks: Mark[], r: number, dx = 0) =>
   marks.map((m) => `M${(m.x + dx - r).toFixed(1)} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join("");
 
-interface NormalProps { marks: Mark[]; lane: Source; width: number; onOpen: (e: LogEvent) => void; main?: boolean }
+interface NormalProps { marks: Mark[]; lane: Source; width: number; onOpen: (e: Dot) => void; main?: boolean }
 
 function Normal({ marks, lane, width, onOpen, main }: NormalProps) {
   const shape = useMemo(() => dots(marks, main ? 5 : 3), [marks, main]);

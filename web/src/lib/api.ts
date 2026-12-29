@@ -1,4 +1,4 @@
-import type { Case, LiveLog, Report, StepName } from "./types.ts";
+import type { Case, LiveLog, LogEvent, LogPage, PastCases, Report, StepName } from "./types.ts";
 
 const OLD_ENGINE = "The engine on this laptop is an older version. Stop it and start it again.";
 
@@ -23,7 +23,7 @@ export async function investigate(onStep: (step: StepName, count: number) => voi
     body = new FormData();
     for (const f of files) body.append("files", f);
   }
-  const response = await request(`${files ? "/cases" : "/cases/live"}?stream=true`, { method: "POST", body });
+  const response = await request(`${files ? "/cases" : "/cases/live"}?stream=true&short=true`, { method: "POST", body });
   if (!response.body || !response.headers.get("content-type")?.includes("ndjson")) throw new Error(OLD_ENGINE);
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -44,9 +44,31 @@ export async function investigate(onStep: (step: StepName, count: number) => voi
 
 /** Loads a finished case again. The engine re-checks the file hashes. */
 export async function getCase(id: string): Promise<Case> {
-  const result: Case = await (await request(`/cases/${encodeURIComponent(id)}`)).json();
-  if (!result.actions || !result.lost_logs) throw new Error("It was made by an older version of the engine.");
+  const result: Case = await (await request(`/cases/${encodeURIComponent(id)}?short=true`)).json();
+  if (!result.counts) throw new Error(OLD_ENGINE);
   return result;
+}
+
+/** One page of 200 lines. A wrong search is an error with a message for the screen. */
+export async function getPage(id: string, search: string, flagged: boolean, page: number): Promise<LogPage> {
+  const question = new URLSearchParams({ search, flagged: String(flagged), page: String(page) });
+  return (await request(`/cases/${encodeURIComponent(id)}/events?${question}`)).json();
+}
+
+/** Lines that are not in the browser yet. */
+export async function getLines(id: string, ids: string[]): Promise<LogEvent[]> {
+  const found: LogEvent[] = [];
+  for (let i = 0; i < ids.length; i += 1000) {
+    const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ids.slice(i, i + 1000)) };
+    found.push(...(await (await request(`/cases/${encodeURIComponent(id)}/lines`, init)).json()).events);
+  }
+  return found;
+}
+
+export async function pastCases(): Promise<PastCases> {
+  const response = await request("/cases");
+  if (!response.headers.get("content-type")?.includes("json")) throw new Error(OLD_ENGINE);
+  return response.json();
 }
 
 /** The engine writes it, with or without AI. It always comes back with a full report. */

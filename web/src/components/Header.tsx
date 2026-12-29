@@ -11,7 +11,7 @@ export function Header({ busy, hasCase, onLive, onUpload, onStartNew, onReport, 
         {hasCase && (
           <button type="button" disabled={busy} onClick={onStartNew}
             className="min-h-11 text-lg underline decoration-2 underline-offset-4 disabled:opacity-50">
-            Start new comparison
+            Start screen and past cases
           </button>
         )}
         <button type="button" disabled={busy} onClick={() => picker.current?.click()}

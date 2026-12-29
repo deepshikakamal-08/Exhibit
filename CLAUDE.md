@@ -19,6 +19,7 @@
   run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
 - Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
   Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. The user decided to merge without running them. Never claim a result on unseen data
+- Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -101,7 +102,13 @@
 - A claim lists at most the first and last 10 actions as evidence, and says so.
 - `tests/false_alarms.py` measures false alarms and misses on random weeks. Report its numbers, do not tune to them.
   `tests/weeks.py` mixes extra work into a random week.
-- `cases.py` stores read-only originals and hashes. `api.py` is the web API. Limits and points are in `config.py`.
+- `cases.py` stores read-only originals and hashes, then the case. `store.py` holds all SQL (tables cases, files, events, claims, gaps in
+  `data/cases/exhibit.db`). It stores what the engine returned and decides nothing: a stored case must equal the result of `analyse()`.
+  Values go into SQL as parameters only, and a test reads the code to check it. One case is one transaction, written after its originals.
+  If saving fails, the same tables are used in memory for the last case, with `saved: false`. Change `VERSION` when a table changes.
+- `brief.py` chooses what the browser gets first (`?short=true`). `search.py` reads a search and returns values, never SQL.
+- `import_logs.py` is the command for big files. `tests/scale.py` measures. auth.log has no year, so logs over one year are read wrongly.
+- `tests/conftest.py` keeps every test away from `.env` and the internet. `api.py` is the web API. Limits and points are in `config.py`.
 - `tests/evaluate.py --sample` measures a run against the answer key and rewrites docs/sample_case.json.
 - ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.
 - Known limits: an action removed from every log with nothing after it, or with both counters renumbered,
@@ -110,6 +117,7 @@
 
 ### Web layout (`web/`, Next.js static export, served by the engine from `web/out`)
 - After changing `web/`, run `npm --prefix web run build`. `web/out` is not in git.
+- The browser never has all lines. `events` in the state are those that came first and those fetched later. `Timeline.tsx` asks for pages.
 - `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
 - The cards lead by `topic`, never by ATT&CK id. Next to a likely attack, `review` claims get their own section.
 - `ChallengePanel.tsx` shows one entry of `challenges` below the cards. `src/lib/challenge.ts` writes its one-sentence summary.

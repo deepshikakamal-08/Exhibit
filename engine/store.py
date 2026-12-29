@@ -220,6 +220,6 @@ def page(db, case_id, wanted, flagged, number):
         skip = number * c.PAGE
     rows = db.execute(f"SELECT {COLUMNS} FROM events WHERE {' AND '.join(where)} AND position BETWEEN ? AND ? ORDER BY position LIMIT ? OFFSET ?",
                       (*values, low, high, c.PAGE, skip))
-    return {"events": [_event(r, kind) for r in rows], "total": total, "page": number, "pages": -(-total // c.PAGE)}
+    return {"events": [_event(r, kind) for r in rows], "total": total, "page": number, "pages": -(-total // c.PAGE), "size": c.PAGE}
 
 

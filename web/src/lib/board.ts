@@ -8,7 +8,9 @@ export const COLUMN = 30; // pixels between two actions in the attack window
 export const MAX_COLUMNS = 150; // with more actions than this they are drawn at their true time, as simple dots
 export const CUT = 48;    // pixels for the cut in the axis
 
-export interface Mark { event: LogEvent; x: number }
+/** What a dot needs to be drawn and opened. */
+export type Dot = Pick<LogEvent, "id" | "source" | "time_utc" | "file" | "line">;
+export interface Mark { event: Dot; x: number }
 export interface Ring { key: string; source: Source; x: number; gaps: string[]; label: string }
 export interface Thread { action: Action; x: number; main: boolean; nodes: { source: Source; missing: boolean }[] }
 /** A stretch of the time axis. There are two only when the clock view cuts out the empty time between them. */
@@ -24,7 +26,7 @@ export interface Board {
   crowded: boolean;
 }
 
-const ms = (e: LogEvent) => Date.parse(e.time_utc);
+const ms = (e: Dot) => Date.parse(e.time_utc);
 const isWholeLog = (g: Gap) => g.kind !== "record_number" && !g.after_event && !g.before_event;
 
 /** The order things were written. Program log lines have it even when several share one second. */
@@ -55,7 +57,10 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
   const hasAttack = mainActions.length > 0;
 
   // The time range: the attack with a little room, or everything
-  const times = (whole || !hasAttack ? current.events : [...mainIds].map((id) => events.get(id)!)).map(ms);
+  const others = (current.marks ?? []).map(([id, source, time, line, isMain]) => ({ isMain, dot: {
+    id, source, line, time_utc: new Date(time).toISOString(), file: (current.files.find((f) => f.source === source) ?? current.files[0]).name } }));
+  const times = whole || !hasAttack ? [...current.events.map(ms), ...others.map((o) => ms(o.dot)), ...(current.known?.to ? [Date.parse(current.known.to)] : [])]
+    : [...mainIds].map((id) => ms(events.get(id)!));
   let start = times.reduce((a, b) => Math.min(a, b), Infinity);
   let end = times.reduce((a, b) => Math.max(a, b), -Infinity);
   if (!times.length) start = end = 0;
@@ -89,12 +94,13 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
   const places = spread(columns.map((a) => scale(Date.parse(a.time_utc)) - home.x), home.width, whole || crowded ? 0 : COLUMN).map((x) => x + home.x);
   const actionX = new Map(columns.map((a, i) => [a.id, places[i]]));
   const eventX = new Map(columns.flatMap((a, i) => a.events.map((id) => [id, places[i]] as const)));
-  const xOf = (e: LogEvent) => eventX.get(e.id) ?? scale(ms(e));
+  const xOf = (e: Dot) => eventX.get(e.id) ?? scale(ms(e));
 
   const main: Mark[] = [], normal: Mark[] = [];
   for (const e of current.events) {
     if (inside(ms(e))) (mainIds.has(e.id) ? main : normal).push({ event: e, x: xOf(e) });
   }
+  for (const { dot, isMain } of others) if (inside(ms(dot))) (isMain ? main : normal).push({ event: dot, x: scale(ms(dot)) });
 
   const rings: Ring[] = [], threads: Thread[] = [];
   const placeOf = (g: Gap) => `${g.source}|${g.after_event}|${g.before_event}`;

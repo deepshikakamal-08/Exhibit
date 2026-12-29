@@ -14,17 +14,17 @@ import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
 import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict, WorthALook } from "../components/Verdict.tsx";
-import { getCase, investigate, writeReport } from "../lib/api.ts";
+import { getCase, getLines, investigate, writeReport } from "../lib/api.ts";
 import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { numberExhibits } from "../lib/exhibits.ts";
 import { clear, load, save } from "../lib/session.ts";
-import type { Case, Counts, Report as WrittenReport } from "../lib/types.ts";
+import type { Case, Counts, LogEvent, Report as WrittenReport } from "../lib/types.ts";
 
 /** The same counts the engine reported while it worked. */
 const finalCounts = (c: Case): Counts => ({
-  read: c.files.reduce((n, f) => n + f.events + f.bad_lines.length + (f.other_events ?? 0) + (f.copies ?? 0), 0),
+  read: c.files.reduce((n, f) => n + f.events + f.bad_lines_total + (f.other_events ?? 0) + (f.copies ?? 0), 0),
   clocks: c.clocks.filter((x) => x.source === "network").reduce((n, x) => n + (x.pairs ?? 0), 0),
-  gaps: c.gaps.length, claims: c.claims.length,
+  gaps: c.counts.gaps, claims: c.claims.length,
 });
 
 export default function Page() {
@@ -32,6 +32,7 @@ export default function Page() {
   const [previous, setPrevious] = useState<EarlierRun | null>(null);
   const [justBefore, setJustBefore] = useState<Case | null>(null); // only to animate what changed, gone after a reload
   const [selected, setSelected] = useState<Selection | null>(null);
+  const [fetched, setFetched] = useState<LogEvent[]>([]); // lines asked for later, beside those that came with the case
   const [counts, setCounts] = useState<Counts>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -51,12 +52,29 @@ export default function Page() {
     setPrevious(earlier);
     setJustBefore(before);
     setCurrent(result);
+    setFetched([]);
+    shown.current = result.id;
     setReport(null); // a report belongs to one run
     setReportError("");
     setCameFrom(null);
     setChallenged(null); // claim ids belong to one run
     const first = headline(onCards(result), "entry");
     setSelected(first ? claimSelection(first) : null);
+  }
+
+  /** Opens a case from the list. It is not compared with anything. */
+  async function openPast(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      show(await getCase(id), null, null);
+      save(sessionStorage, { currentId: id, previous: null });
+      scrollTo(0, 0);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "The case could not be opened.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   // After a page reload, bring back the last run and what it was compared with
@@ -108,6 +126,7 @@ export default function Page() {
     setToReport((n) => n + 1);
     try {
       const written = await writeReport(current.id);
+      await fetchLines([...Object.values(written.sections).flat(), ...written.timeline].flatMap((x) => x.evidence));
       if (shown.current === written.case) setReport(written); // not if another run was started meanwhile
     } catch (problem) {
       setReportError(problem instanceof Error ? problem.message : "The report could not be written.");
@@ -124,7 +143,17 @@ export default function Page() {
     paper.current?.focus({ preventScroll: true });
   }, [toReport]);
 
-  function open(selection: Selection, from: typeof cameFrom = null) {
+  async function fetchLines(ids: string[]) {
+    const missing = [...new Set(ids)].filter((id) => !events.has(id));
+    if (!current || !missing.length) return;
+    const lines = await getLines(current.id, missing);
+    if (shown.current === current.id) setFetched((old) => [...old, ...lines]);
+  }
+  async function open(asked: Selection, from: typeof cameFrom = null) {
+    const id = current?.id;
+    let selection = asked;
+    await fetchLines(asked.events).catch((problem: Error) => { selection = { ...asked, why: `These lines could not be loaded. ${problem.message}` }; });
+    if (shown.current !== id) return;
     setCameFrom(from);
     setSelected(selection);
     setOpened((n) => n + 1);
@@ -147,7 +176,7 @@ export default function Page() {
     panel.current?.focus({ preventScroll: true });
   }, [asked]);
 
-  const events = useMemo(() => new Map(current?.events.map((e) => [e.id, e])), [current]);
+  const events = useMemo(() => new Map([...(current?.events ?? []), ...fetched].map((e) => [e.id, e])), [current, fetched]);
   const exhibits = useMemo(() => (current ? numberExhibits(current) : new Map<string, number>()), [current]);
 
   const challenges = useMemo(() => new Set(current?.challenges.map((x) => x.claim)), [current]);
@@ -170,11 +199,17 @@ export default function Page() {
             {current && <p className="mt-1 text-soft">The result below is from the earlier run.</p>}
           </div>
         )}
-        {!current && <Start busy={busy} counts={counts} onLive={() => run()} />}
+        {!current && <Start busy={busy} counts={counts} onLive={() => run()} onOpen={openPast} />}
         {current && (
           <>
             <div className={`mt-6 ${report ? "print:hidden" : ""}`}><Steps compact counts={busy ? counts : finalCounts(current)} /></div>
             <div className={`${busy ? "opacity-50" : ""} ${justBefore ? "" : "still"} ${report ? "print:hidden" : ""}`}>
+              {!current.saved && (
+                <div role="alert" className="mt-8 border-4 border-ink bg-white p-5">
+                  <p className="text-2xl font-bold">This case was not saved</p>
+                  <p className="mt-1 text-lg [overflow-wrap:anywhere]">The database could not be used ({current.not_saved_because}). The analysis below is complete and can be searched, but it is lost when the engine stops or the next case is not saved either.</p>
+                </div>
+              )}
               <LostLogs current={current} />
               <Assessment current={current} />
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}

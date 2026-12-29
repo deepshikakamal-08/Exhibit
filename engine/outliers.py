@@ -45,11 +45,12 @@ class _Normal:
         self.of = defaultdict(list)       # (user, kind) -> actions
         self.days = defaultdict(set)      # user -> days with any activity
         self.minutes = defaultdict(Counter)  # user -> minute of the day -> actions
-        self.seen = defaultdict(set)      # user -> (day, minute of the day)
+        self.seen = defaultdict(lambda: defaultdict(set))  # user -> minute of the day -> days
+        self.near = {}                    # part of the answers of _near, kept
         for a in actions:
             self.days[a.user].add(_date(a))
             self.minutes[a.user][_minute(a)] += 1
-            self.seen[a.user].add((_date(a), _minute(a)))
+            self.seen[a.user][_minute(a)].add(_date(a))
             if a.kind in DONE:
                 self.of[a.user, a.kind].append(a)
         self.usual = {}                   # answers of _usual, kept
@@ -178,15 +179,17 @@ def _hours(normal, user):
 
 def _near(normal, user, a):
     """How much happens near this time of day: actions by others, all actions by others, other days of this account, all its other days."""
-    minutes = [(_minute(a) + i) % DAY for i in range(-c.HOUR_NEAR_MIN, c.HOUR_NEAR_MIN + 1)]
-    mine, own_days = normal.minutes[user], normal.days[user]
-    others = normal.total.total() - mine.total()
-    around = sum(normal.total[m] - mine[m] for m in minutes)
+    key = user, _minute(a)
+    if key not in normal.near:  # the same for every action at this minute of the day
+        minutes = [(_minute(a) + i) % DAY for i in range(-c.HOUR_NEAR_MIN, c.HOUR_NEAR_MIN + 1)]
+        mine = normal.minutes[user]
+        normal.near[key] = (sum(normal.total[m] - mine[m] for m in minutes), normal.total.total() - mine.total(),
+                            set().union(*(normal.seen[user].get(m, ()) for m in minutes)))
+    around, others, days = normal.near[key]
+    own_days = normal.days[user]
     # The same night counts as one day, also when it runs over midnight
     tonight = {d for d in own_days if abs((d - _date(a)).days) <= (1 if min(_minute(a), DAY - _minute(a)) <= c.HOUR_NEAR_MIN else 0)}
-    near = set(minutes)
-    days = {d for d, m in normal.seen[user] if m in near} - tonight
-    return around, others, len(days), len(own_days - tonight)
+    return around, others, len(days) - len(days & tonight), len(own_days) - len(tonight)
 
 
 def _odd(normal, user, a):

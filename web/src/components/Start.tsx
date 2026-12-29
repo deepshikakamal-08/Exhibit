@@ -1,8 +1,9 @@
 import type { Counts } from "../lib/types.ts";
 import { LiveLogs } from "./LiveLogs.tsx";
+import { PastCases } from "./PastCases.tsx";
 import { Steps } from "./Steps.tsx";
 
-export function Start({ busy, counts, onLive }: { busy: boolean; counts: Counts; onLive: () => void }) {
+export function Start({ busy, counts, onLive, onOpen }: { busy: boolean; counts: Counts; onLive: () => void; onOpen: (id: string) => void }) {
   return (
     <>
       <div className="grid items-center gap-10 py-10 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:py-14 2xl:py-24">
@@ -19,6 +20,7 @@ export function Start({ busy, counts, onLive }: { busy: boolean; counts: Counts;
         <LiveLogs />
       </div>
       <Steps counts={busy ? counts : null} />
+      <PastCases busy={busy} onOpen={onOpen} />
     </>
   );
 }

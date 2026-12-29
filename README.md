@@ -57,6 +57,24 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ![A report worded by Gemini](docs/screenshots/10-report.png)
 
+## Past cases and search
+Every finished case is kept in a SQLite file, `data/cases/exhibit.db`, which is not in git. The original files stay next to it, read-only, with their SHA-256.
+The start screen lists past cases. The browser gets the findings first, and all other lines in pages of 200.
+
+The timeline has a search box: `user=staff07 ip=192.168.1.27 log=login action=login_failed from="2026-12-29 02:00" to="2026-12-29 03:00"`.
+A star stands for any text. Times are IST.
+
+![Search](docs/screenshots/14-search.png)
+
+Big files can be imported without the browser, and opened later under "Past cases":
+
+```powershell
+venv\Scripts\python.exe -m engine.import_logs auth.log file_audit.csv process.jsonl firewall.log
+```
+
+If the database fails, the analysis still works and the screen says that the case was not saved.
+Time, memory and limits with up to 500,000 lines are in [docs/SCALE.md](docs/SCALE.md).
+
 ## Windows event files
 "Upload logs" also takes one Windows event file (JSON, one event per line, up to 64 MB) with the logs of several computers.
 Fixed rules look at it: a program started right after a remote login, a new account, password guessing and spraying, Kerberoasting,
@@ -88,6 +106,10 @@ On the free tier Google may use requests to improve its products, which is one m
 | `GET /live` | line count and last event of each live log |
 | `POST /cases/{id}/report` | the written report, by AI or from the template |
 | `GET /cases/{id}` | the case, with every file hash checked again |
+| `GET /cases/{id}?short=true` | only the findings and the lines they need, as the screen uses it |
+| `GET /cases/{id}/events?search=&flagged=&page=` | 200 lines, searched |
+| `POST /cases/{id}/lines` | some lines by their id |
+| `GET /cases` | the saved cases, newest first |
 
 [docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.
 
