@@ -18,7 +18,7 @@
 - Windows event files (public dataset, several computers): DONE, tests in tests/test_windows.py, results in docs/PUBLIC_DATA.md. The final file was
   run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
 - Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
-  Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. The user decided to merge without running them. Never claim a result on unseen data
+  Code frozen in 7340a28. Two unseen files, run once by the team in a separate Linux workspace: 0 of 2 found (docs/PUBLIC_DATA.md). On this laptop Windows Defender blocks them. Never claim a better result on unseen data
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py

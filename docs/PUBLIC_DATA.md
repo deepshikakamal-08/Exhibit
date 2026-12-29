@@ -124,10 +124,19 @@ The finding says it could be the real user.
 - Tickets with strong encryption
 - The wrong link to the login, described above. It is not fixed
 
-## The two unseen files: NOT RUN
+## The two unseen files: 0 of 2 found
 Two more files were chosen for one run after freezing the code (commit `7340a28`):
 `discovery/host/empire_find_localadmin_smb_svcctl_OpenSCManager` and `lateral_movement/host/empire_smbexec_dcerpc_smb_svcctl`.
 
-They were downloaded, but Windows Defender blocked both unzipped files (`Trojan:PowerShell/Boxter.KN!MTB`), because the logs contain the text of
-real attack scripts. The engine never received them, and nobody has looked inside. We did not switch Defender off or work around it.
-So there is **no result on unseen data for the three new rules**.
+**On the project laptop they were not run.** Windows Defender blocked both unzipped files (`Trojan:PowerShell/Boxter.KN!MTB`), because the logs
+contain the text of real attack scripts. We did not switch Defender off or work around it.
+
+**In a separate Linux workspace the team ran both once**, with the unchanged code of `7340a28`. The three new rules and the two older ones found **neither attack**:
+
+| File | Found? | Why it was missed |
+|---|---|---|
+| Find-local-admin | **No** | It left service control access on one computer only. Our share rule needs 3 computers |
+| SMBexec | **No** | It started a new service (events 7045 and 4697), which this version does not read |
+
+This is the only result on unseen data for these rules, and it is a miss. The team reported it. The run itself is not in this repository.
+Both files are known now, so they can no longer be used as unseen data.
