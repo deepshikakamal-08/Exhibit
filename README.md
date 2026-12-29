@@ -85,6 +85,14 @@ We tried it on two public files from [OTRF Security-Datasets](https://github.com
 Such a file is also checked against 1,158 public [Sigma](https://github.com/SigmaHQ/sigma) rules (DRL 1.1, authors in [NOTICE](NOTICE)).
 A match is a lead, not proof, and never more than "needs review". See [docs/SIGMA.md](docs/SIGMA.md).
 
+The import command also reads Splunk exports (JSON, one result per line, `.json` or `.json.gz`): Sysmon, with FortiGate traffic beside it.
+
+```powershell
+venv\Scripts\python.exe -m engine.import_logs --computer NAME sysmon.json.gz firewall.json.gz
+```
+
+We tried it once with frozen code on Splunk BOTS v1, a recorded training attack. What it found, missed and got wrong is in [docs/BOTS.md](docs/BOTS.md).
+
 ![A public Windows event file](docs/screenshots/13-windows.png)
 
 ## The AI report

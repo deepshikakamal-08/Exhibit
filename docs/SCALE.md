@@ -43,7 +43,8 @@ One run for each size, in its own process. Search times are the middle of 5 runs
 ## What is slow, and what does not work well
 - **Memory grows with the logs**, about 2 MB for every 1,000 lines. All lines are in memory while they are analysed.
 - **The browser accepts 20 MB for each exam portal file**, 64 MB for a Windows event file. Larger portal logs need the import command (up to 512 MB each).
-- **A Windows event file still stops at 200,000 lines**, also with the command. Scale was measured with exam portal logs only.
+- **A Windows event file stops at 200,000 lines in the browser**, and at 2,000,000 with the command. The table above is for exam portal logs only.
+  A size test with a Splunk export of 830,390 Sysmon lines is in [BOTS.md](BOTS.md).
 - **ML switches itself off above 5,000 work sessions**, so at 200,000 and 500,000 lines only the rules look at the logs. The screen says so.
 - **Writing a report loads the whole case**: 0.5 s at 50,000 lines and 2.1 s at 200,000, without the AI. Not measured at 500,000.
 - `ip=` and stars are the slowest searches, because `ip=` looks at two columns and a star cannot use an index well.
