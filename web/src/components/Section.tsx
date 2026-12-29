@@ -4,7 +4,7 @@ interface Props { title: string; intro?: ReactNode; children: ReactNode; ref?: R
 
 export function Section({ title, intro, children, ref }: Props) {
   return (
-    <section ref={ref} tabIndex={-1} aria-label={title} className="mt-14 scroll-mt-4 outline-none">
+    <section ref={ref} tabIndex={-1} aria-label={title} className="mt-12 scroll-my-4 outline-none">
       <h2 className="text-2xl font-bold sm:text-3xl">{title}</h2>
       {intro && <div className="mt-1 max-w-3xl text-lg text-soft">{intro}</div>}
       <div className="mt-5">{children}</div>

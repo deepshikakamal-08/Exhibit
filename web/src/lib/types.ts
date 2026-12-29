@@ -33,7 +33,18 @@ export interface CaseFile {
   sha256: string; sha256_now: string | null; hash_ok: boolean;
 }
 
+/** Lines the engine joined as one action. The board draws these links and no others. */
+export interface Action {
+  id: string; kind: string | null; user: string | null; time_utc: string;
+  events: string[]; gaps: string[]; network_by_time_only: boolean;
+}
+
+export type StepName = "read" | "clocks" | "gaps" | "claims";
+export type Counts = Partial<Record<StepName, number>>;
+
+export interface LiveLog { name: string; source: Source; found: boolean; lines: number; last_event_utc: string | null }
+
 export interface Case {
   id: string; created_utc: string; suspicious_score: number;
-  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[];
+  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; actions: Action[];
 }

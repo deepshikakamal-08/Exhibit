@@ -25,7 +25,7 @@ venv\Scripts\python.exe -m engine
 ```
 Open http://127.0.0.1:8001. If the engine was already running before the build, restart it.
 
-![Findings after log lines were deleted](docs/screenshots/2-after-deleting-lines.png)
+![Evidence board after a login line was deleted](docs/screenshots/4-board-after.png)
 
 ## Demo steps
 1. `venv\Scripts\python.exe -m portal.reset`, then start the portal and the engine in two terminals
@@ -38,6 +38,8 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 |---|---|
 | `POST /cases` | analyse up to 4 uploaded logs |
 | `POST /cases/live` | analyse a copy of the portal's current logs |
+| `POST /cases/live?stream=true` | the same, sending each finished step and its count first |
+| `GET /live` | line count and last event of each live log |
 | `GET /cases/{id}` | the case, with every file hash checked again |
 
 [docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.

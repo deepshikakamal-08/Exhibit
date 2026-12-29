@@ -206,7 +206,7 @@ def test_auth_lines_of_the_attack_deleted(attack):
     rows = attack["auth.log"].splitlines(keepends=True)
     result = run({**attack, "auth.log": b"".join(r for r in rows if b"192.168.1.200" not in r)})
     login = next(c for c in result["claims"] if c["text"].startswith("staff07 logged in at"))
-    assert login["status"] == "single_source" and "process log" in login["why"]
+    assert login["status"] == "single_source" and "program log" in login["why"]
     # No claim that names the address may be stronger than that one firewall line
     named = [c for c in result["claims"] if "192.168.1.200" in c["text"]]
     assert named and all(c["status"] != "corroborated" for c in named)
@@ -425,7 +425,7 @@ def upload(client, logs):
 
 def test_upload_and_hash_check(client):
     case = upload(client, small()).json()
-    assert set(case) == {"id", "created_utc", "suspicious_score", "files", "events", "clocks", "gaps", "claims"}
+    assert set(case) == {"id", "created_utc", "suspicious_score", "files", "events", "clocks", "gaps", "claims", "actions"}
     assert all(f["hash_ok"] for f in client.get(f"/cases/{case['id']}").json()["files"])
     original = config.CASES / case["id"] / "original1.bin"
     with pytest.raises(PermissionError):
@@ -462,6 +462,39 @@ def test_engine_never_uses_the_answer_key_or_portal_code(attack, tmp_path):
     # Runs in a folder that holds nothing but the engine
     shutil.copytree(ROOT / "engine", tmp_path / "engine")
     subprocess.run([sys.executable, "-c", "import engine.api"], cwd=tmp_path, check=True)
+
+
+def test_actions_report_only_what_the_engine_joined(attack):
+    result = run(attack)
+    events, gaps = {e["id"]: e for e in result["events"]}, {g["id"]: g for g in result["gaps"]}
+    seen = [i for a in result["actions"] for i in a["events"]]
+    assert len(seen) == len(set(seen))  # a line belongs to one action at most
+    for a in result["actions"]:
+        sources = [events[i]["source"] for i in a["events"]]
+        assert len(sources) == len(set(sources))
+        assert not {gaps[g]["source"] for g in a["gaps"]} & set(sources)  # never both present and missing
+
+
+def test_steps_are_streamed_with_real_counts(client):
+    case = upload(client, small(count=5)).json()
+    files = [("files", (n, d)) for n, d in small(count=5).items()]
+    answer = client.post("/cases?stream=true", files=files)
+    rows = [json.loads(line) for line in answer.text.splitlines()]
+    assert [r["step"] for r in rows] == ["read", "clocks", "gaps", "claims", "case"]
+    assert [r["value"] for r in rows[:4]] == [20, 5, 0, len(case["claims"])]
+    assert rows[-1]["value"]["claims"] == case["claims"]
+    assert client.post("/cases?stream=true", files=files[:1] + [("files", ("copy", files[0][1][1]))]).status_code == 400
+
+
+def test_live_status(client):
+    assert all(not log["found"] for log in client.get("/live").json()["logs"])
+    config.LIVE.mkdir()
+    for n, d in small(count=3).items():
+        (config.LIVE / n).write_bytes(d + (b"broken line\n" if n == "auth.log" else b""))
+    logs = {log["source"]: log for log in client.get("/live").json()["logs"]}
+    assert {s: log["lines"] for s, log in logs.items()} == {"auth": 4, "file": 3, "process": 3, "network": 3}
+    assert logs["process"]["last_event_utc"] == logs["auth"]["last_event_utc"] == "2026-12-29T06:32:00.000Z"
+    assert logs["network"]["last_event_utc"] == "2026-12-29T06:30:30.000Z"  # by its own clock, 90 seconds slow
 
 
 # ---------- web screen ----------

@@ -24,10 +24,12 @@ export function Header({ busy, hasCase, onLive, onUpload, onStartNew }: Props) {
             e.target.value = ""; // so the same files can be chosen again
             if (files.length) onUpload(files);
           }} />
-        <button type="button" disabled={busy} onClick={onLive}
-          className="min-h-14 bg-ink px-7 text-xl font-bold text-paper hover:bg-black disabled:opacity-60">
-          {busy ? "Investigating…" : hasCase ? "Investigate live logs again" : "Investigate live logs"}
-        </button>
+        {hasCase && (
+          <button type="button" disabled={busy} onClick={onLive}
+            className="min-h-14 bg-ink px-7 text-xl font-bold text-paper hover:bg-black disabled:opacity-60">
+            {busy ? "Investigating…" : "Investigate live logs again"}
+          </button>
+        )}
       </div>
     </header>
   );

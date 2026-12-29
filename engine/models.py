@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from .config import LOCAL_ZONE
 
-LOG_NAMES = {"auth": "login log", "file": "file log", "process": "process log", "network": "firewall log"}
+LOG_NAMES = {"auth": "login log", "file": "file log", "process": "program log", "network": "firewall log"}
 
 
 def clock_time(when):

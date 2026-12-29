@@ -1,23 +1,28 @@
 import { useState } from "react";
 import { claimKey, type EarlierRun, headline } from "../lib/compare.ts";
-import { plural, STAGES } from "../lib/format.ts";
-import type { Case, Claim, Status } from "../lib/types.ts";
+import { ATTACK_NAME, plural, STAGES, STATUS_LABEL } from "../lib/format.ts";
+import type { Case, Claim, LogEvent, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
-import { TextButton } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 
-const SHOWN = 5;
+const CHIPS = 4;
 
-interface Props { current: Case; previous: EarlierRun | null; selected: Selection | null; onOpen: (s: Selection) => void }
+interface Shared {
+  events: Map<string, LogEvent>; exhibits: Map<string, number>; selected: Selection | null; onOpen: (s: Selection) => void;
+}
+interface Props extends Shared { current: Case; previous: EarlierRun | null }
 
-export function Verdict({ current, previous, selected, onOpen }: Props) {
+export const claimSelection = (c: Claim): Selection =>
+  ({ title: c.text, status: c.status, why: c.why, events: c.evidence, gaps: c.gaps });
+
+export function Verdict({ current, previous, ...shared }: Props) {
   const before = new Map(previous?.claims.map((c) => [claimKey(c), c.status]));
   return (
     <section aria-label="Verdict" className="mt-8 grid items-start gap-6 lg:grid-cols-3">
       {STAGES.map(({ stage, title }) => {
         const main = headline(current.claims, stage);
         return (
-          <Card key={stage} title={title} main={main} selected={selected} onOpen={onOpen}
+          <Card key={stage} title={title} main={main} {...shared}
             mainWas={previous ? headline(previous.claims, stage)?.status : undefined}
             rest={current.claims.filter((c) => c.stage === stage && c !== main)}
             was={(c) => before.get(claimKey(c))} />
@@ -27,56 +32,71 @@ export function Verdict({ current, previous, selected, onOpen }: Props) {
   );
 }
 
-interface CardProps {
-  title: string; main?: Claim; mainWas?: Status; rest: Claim[];
-  was: (c: Claim) => Status | undefined; selected: Selection | null; onOpen: (s: Selection) => void;
+interface CardProps extends Shared {
+  title: string; main?: Claim; mainWas?: Status; rest: Claim[]; was: (c: Claim) => Status | undefined;
 }
 
-function Card({ title, main, mainWas, rest, was, selected, onOpen }: CardProps) {
-  const [all, setAll] = useState(false);
+function Card({ title, main, mainWas, rest, was, ...shared }: CardProps) {
+  const [open, setOpen] = useState(false);
+  const tally = (["corroborated", "single_source", "not_proven"] as const)
+    .map((s) => [rest.filter((c) => c.status === s).length, STATUS_LABEL[s].toLowerCase()] as const)
+    .filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(", ");
   return (
-    <article className="border-2 border-ink">
-      <h2 className="border-b-2 border-ink px-5 py-3 text-xl font-bold">{title}</h2>
+    <article className="border-2 border-ink bg-white">
+      <h2 className="bg-ink px-5 py-3 text-xl font-bold text-paper">{title}</h2>
       {!main && <p className="p-5 text-lg text-soft">These logs say nothing about this.</p>}
-      {main && <ClaimButton claim={main} was={mainWas} large selected={selected} onOpen={onOpen} />}
-      {(all ? rest : rest.slice(0, SHOWN)).map((c) => (
-        <div key={c.id} className="border-t border-rule">
-          <ClaimButton claim={c} was={was(c)} selected={selected} onOpen={onOpen} />
-        </div>
-      ))}
-      {rest.length > SHOWN && (
-        <div className="border-t border-rule px-5 pb-3">
-          <TextButton onClick={() => setAll(!all)}>
-            {all ? "Show fewer" : `Show ${plural(rest.length - SHOWN, "more finding")}`}
-          </TextButton>
-        </div>
+      {main && <Finding claim={main} was={mainWas} large {...shared} />}
+      {rest.length > 0 && (
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="flex min-h-14 w-full items-center justify-between gap-4 border-t-2 border-ink px-5 py-3 text-left text-lg hover:bg-paper">
+          <span><b>{open ? "Hide" : "Show"} {plural(rest.length, "more finding")}</b>{!open && <span className="block text-base text-soft">{tally}</span>}</span>
+          <span aria-hidden className="text-2xl font-bold">{open ? "−" : "+"}</span>
+        </button>
       )}
+      {open && rest.map((c) => (
+        <div key={c.id} className="border-t border-rule"><Finding claim={c} was={was(c)} {...shared} /></div>
+      ))}
     </article>
   );
 }
 
-interface ClaimProps {
-  claim: Claim; was?: Status; large?: boolean; selected: Selection | null; onOpen: (s: Selection) => void;
-}
-
-function ClaimButton({ claim, was, large, selected, onOpen }: ClaimProps) {
-  const open = selected?.title === claim.text;
+function Finding({ claim, was, large, events, exhibits, selected, onOpen }: Shared & { claim: Claim; was?: Status; large?: boolean }) {
+  const isOpen = selected?.title === claim.text;
+  const cited = [...claim.evidence].sort((a, b) => exhibits.get(a)! - exhibits.get(b)!).slice(0, claim.evidence.length > CHIPS + 1 ? CHIPS : undefined);
+  const link = "min-h-11 px-2 -mx-2 underline decoration-1 underline-offset-4 hover:decoration-2";
   return (
-    <button type="button" aria-pressed={open}
-      onClick={() => onOpen({ title: claim.text, status: claim.status, why: claim.why, events: claim.evidence, gaps: claim.gaps })}
-      className={`block w-full p-5 text-left hover:bg-white ${open ? "bg-white" : ""}`}>
-      <span className={`block [overflow-wrap:anywhere] ${large
-        ? "text-2xl leading-snug font-bold sm:text-3xl sm:leading-snug" : "text-lg leading-snug"}`}>
-        {claim.text}
-      </span>
-      {claim.why && <span className="mt-2 block text-base text-soft [overflow-wrap:anywhere]">{claim.why}</span>}
-      <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <StatusLabel status={claim.status} was={was} />
-        <span className="text-base text-soft underline underline-offset-4">
-          {plural(claim.evidence.length, "log line")}
-          {claim.gaps.length > 0 && `, ${plural(claim.gaps.length, "gap")}`}
-        </span>
-      </span>
-    </button>
+    <div className="p-5">
+      <button type="button" aria-pressed={isOpen} onClick={() => onOpen(claimSelection(claim))}
+        className={`block w-full text-left decoration-2 underline-offset-4 hover:underline ${isOpen ? "underline" : ""}`}>
+        <span className={`block [overflow-wrap:anywhere] ${large
+          ? "text-3xl leading-tight font-extrabold 2xl:text-[2.6rem]" : "text-xl leading-snug font-semibold"}`}>{claim.text}</span>
+      </button>
+      <div className="mt-4"><StatusLabel status={claim.status} was={was} large={large} /></div>
+      {claim.why && <p className="mt-3 text-lg text-soft [overflow-wrap:anywhere]">{claim.why}</p>}
+      {claim.attack_ids.length > 0 && (
+        <ul className="mt-3 text-lg" aria-label="MITRE ATT&CK techniques">
+          {claim.attack_ids.map((id) => <li key={id}><b className="font-mono text-base font-semibold">{id}</b> {ATTACK_NAME[id]}</li>)}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-5 text-lg">
+        {cited.map((id) => (
+          <button key={id} type="button" className={link} title={`${events.get(id)!.file}, line ${events.get(id)!.line}`}
+            onClick={() => onOpen({ title: `Exhibit ${exhibits.get(id)}`, events: [id], gaps: [] })}>
+            Exhibit {exhibits.get(id)}
+          </button>
+        ))}
+        {claim.evidence.length > cited.length && (
+          <button type="button" className={link} onClick={() => onOpen(claimSelection(claim))}>
+            and {claim.evidence.length - cited.length} more
+          </button>
+        )}
+        {claim.evidence.length === 0 && <span className="py-2 text-soft">No exhibits</span>}
+        {claim.gaps.length > 0 && (
+          <button type="button" className={`${link} text-red`} onClick={() => onOpen(claimSelection(claim))}>
+            {plural(claim.gaps.length, "missing record")}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }

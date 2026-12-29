@@ -4,6 +4,7 @@
 - Part A, fake exam portal: DONE
 - Part B, engine: DONE
 - Part D, fixes from the real phone test: DONE
+- Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
   (the fake portal still has its own login page, because that is what gets attacked)
@@ -50,6 +51,8 @@
 - ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.
 - Known limits: an action removed from every log with nothing after it, or with both counters renumbered,
   leaves no trace. Both are recorded as tests.
+- Known issue: when actions on one connection are 2 seconds or less apart and a login line is deleted, firewall lines can be
+  given to the wrong action, which reports extra missing records. Cause: first come, first served in `actions.py` `_join_network`.
 - Web screens must show log text as plain text, never as HTML.
 
 ### Web layout (`web/`, Next.js static export, served by the engine from `web/out`)
@@ -58,7 +61,9 @@
 - `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
 - `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.
-- Red means only one thing: not proven or missing. The one animation is a claim's status changing.
+- `src/lib/board.ts` works out the evidence board. It draws only the links in the case's `actions`, which the engine joined.
+- `POST /cases/live?stream=true` sends each finished step with its real count. `GET /live` feeds the start screen.
+- Red means only one thing: not proven or missing. Only what changed is animated: a status, a new ring, the clock correction.
 - No external links, fonts or scripts, and never `dangerouslySetInnerHTML`. Tests check both.
 
 ## 4. How to work with me

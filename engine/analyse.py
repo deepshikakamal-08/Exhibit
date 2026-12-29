@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from . import actions, claims, clocks, gaps, scoring
 from . import config as c
+from .models import iso
 from .parsers import auth, detect, parse_file
 
 
@@ -13,6 +14,12 @@ class CaseError(ValueError):
 
 def analyse(files, now=None):
     """files: list of (name, bytes)."""
+    *_, (_, result) = steps(files, now)
+    return result
+
+
+def steps(files, now=None):
+    """The analysis, reporting each step with its real count as it finishes. The last item is the result."""
     now = now or datetime.now(timezone.utc)
     chosen = [(name, data, detect(name, data, now)) for name, data in files]
     used = [p.SOURCE for _, _, p in chosen if p]
@@ -34,17 +41,31 @@ def analyse(files, now=None):
             newest = max(e.when for e in found)
             latest = max(latest, newest) if latest else newest
 
+    yield "read", sum(r["events"] + len(r["bad_lines"]) for r in reports.values())
     present = [s for s in ("auth", "file", "process", "network") if s in used]
     clock_report = clocks.correct(events, present)
     clock_ok = any(x["source"] == "network" and x["status"] == "corrected" for x in clock_report)
+    yield "clocks", next((x["pairs"] for x in clock_report if x["source"] == "network"), 0)
     events.sort(key=lambda e: (e.when, e.source, e.line))
     joined = actions.join(events, clock_ok)
     scoring.score(joined, {e.source for e in events})  # an empty log cannot count against anyone
     bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
     found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
-    return {"files": [reports[name] for name, _ in files],
+    yield "gaps", len(found_gaps)
+    conclusions = claims.build(joined, found_gaps, touched)
+    yield "claims", len(conclusions)
+    gap_ids = {}
+    for gap_id, group in touched.items():
+        for a in group:
+            gap_ids.setdefault(id(a), []).append(gap_id)
+    yield "result", {
+            "files": [reports[name] for name, _ in files],
             "suspicious_score": c.SUSPICIOUS,
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],
-            "claims": [asdict(x) for x in claims.build(joined, found_gaps, touched)]}
+            "claims": [asdict(x) for x in conclusions],
+            # Which lines were joined as one action. Screens may only draw these links
+            "actions": [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when),
+                         "events": [e.id for e in a.lines.values()], "gaps": gap_ids.get(id(a), []),
+                         "network_by_time_only": a.ip_by_time_only} for n, a in enumerate(joined, 1)]}

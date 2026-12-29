@@ -8,13 +8,19 @@ import time
 from datetime import datetime, timezone
 
 from . import config as c
-from .analyse import CaseError, analyse
+from .analyse import CaseError, steps
 from .models import iso
-from .parsers import PARSERS
+from .parsers import PARSERS, split_lines
 
 
 def create(files):
-    """files: list of (name, bytes). Hash first, keep the original, then analyse."""
+    """files: list of (name, bytes). Returns the finished case."""
+    *_, (_, case) = create_steps(files)
+    return case
+
+
+def create_steps(files):
+    """Hash first, analyse, then keep the originals. Yields each finished step and its count, and last the case."""
     if not 1 <= len(files) <= c.MAX_FILES:
         raise CaseError(f"Send 1 to {c.MAX_FILES} files.")
     # The name is only a label. It is never used as a path
@@ -25,7 +31,10 @@ def create(files):
         raise CaseError("A file is larger than 20 MB.")
     hashes = [hashlib.sha256(data).hexdigest() for _, data in files]
     now = datetime.now(timezone.utc)
-    result = analyse(files, now)
+    for step, value in steps(files, now):
+        if step != "result":
+            yield step, value
+    result = value
 
     case_id = secrets.token_hex(8)
     folder = c.CASES / case_id
@@ -37,7 +46,7 @@ def create(files):
         report.update(size=len(data), sha256=digest, stored_as=original.name)
     case = {"id": case_id, "created_utc": iso(now), **result}
     (folder / "case.json").write_text(json.dumps(case), encoding="utf-8")
-    return report_case(case_id)
+    yield "case", report_case(case_id)
 
 
 def report_case(case_id):
@@ -69,3 +78,26 @@ def snapshot():
                 raise CaseError("No live logs found.")
             return files
     raise CaseError("The live logs keep changing. Try again in a moment.")
+
+
+def live_status():
+    """Line count and newest event of each live log, for the start screen. Times are as the log itself shows them."""
+    now, logs = datetime.now(timezone.utc), []
+    for p in PARSERS:
+        log = {"name": p.FILENAME, "source": p.SOURCE, "found": True, "lines": 0, "last_event_utc": None}
+        logs.append(log)
+        try:
+            rows = [text for _, text, _ in split_lines((c.LIVE / p.FILENAME).read_bytes()) if text.strip()]
+        except (FileNotFoundError, PermissionError):  # not created yet, or Notepad is saving it right now
+            log["found"] = False
+            continue
+        log["lines"] = len(rows) - (p.SOURCE == "file" and rows[:1] == [",".join(p.HEADER)])
+        for text in reversed(rows[-20:]):  # skip unreadable lines at the end
+            try:
+                fields = p.parse_line(text, now)
+            except ValueError:
+                continue
+            if fields:
+                log["last_event_utc"] = iso(fields["when"])
+                break
+    return {"logs": logs}

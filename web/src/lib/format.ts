@@ -4,7 +4,12 @@ export const STATUS_LABEL: Record<Status, string> = {
   corroborated: "Corroborated", single_source: "Single source", not_proven: "Not proven",
 };
 export const SOURCE_LABEL: Record<Source, string> = {
-  auth: "Login log", file: "File log", process: "Process log", network: "Firewall log",
+  auth: "Login log", file: "File log", process: "Program log", network: "Firewall log",
+};
+/** Names as shown on attack.mitre.org, content v20.2. */
+export const ATTACK_NAME: Record<string, string> = {
+  "T1110.001": "Password Guessing", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
+  T1560: "Archive Collected Data", "T1565.001": "Stored Data Manipulation",
 };
 export const STAGES: { stage: Stage; title: string }[] = [
   { stage: "entry", title: "How they got in" },
@@ -20,6 +25,12 @@ export const HOW_NOTICED: Record<Gap["kind"], string> = {
 const formatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+export const istClock = (ms: number) => clock.format(ms);
+const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short" });
+export const istDay = (ms: number) => day.format(ms);
 export const ist = (utc: string) => `${formatter.format(new Date(utc)).replace(",", "")} IST`;
 
 export const plural = (n: number, word: string) => `${n.toLocaleString("en-IN")} ${word}${n === 1 ? "" : "s"}`;

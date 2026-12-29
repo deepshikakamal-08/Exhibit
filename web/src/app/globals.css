@@ -17,9 +17,10 @@
 html { background: var(--color-desk); color: var(--color-ink); font-size: 16px; }
 button { cursor: pointer; }
 button:disabled { cursor: progress; }
-:focus-visible { outline: 3px solid var(--color-red); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+section:focus-visible { outline: none; } /* only scrolled to, never a control */
 
-/* The only animation: a claim's status changing. The old label is struck out and leaves, the new one lands. */
+/* Animation is only for what changed. A claim's status: The old label is struck out and leaves, the new one lands. */
 @keyframes status-out { 0%, 45% { opacity: 1; } 100% { opacity: 0; transform: translateY(-60%); visibility: hidden; } }
 @keyframes status-in { 0%, 55% { opacity: 0; transform: scale(1.5) rotate(-4deg); } 100% { opacity: 1; transform: none; } }
 .status-out { animation: status-out 1.1s ease-in both; text-decoration: line-through; }
@@ -27,7 +28,22 @@ button:disabled { cursor: progress; }
 /* Nothing changed just now when a page is only reloaded */
 .still .status-out { display: none; }
 .still .status-in { animation: none; }
+
+/* Evidence board. A record that just went missing: its mark and thread go, then the loose ends and the ring appear */
+@keyframes gone { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes appear { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+.mark-gone { animation: gone 1.1s ease-in both; pointer-events: none; }
+.ring-new { animation: appear 1.6s ease-out both; }
+/* Clock correction: firewall marks move from the logged time to the corrected time */
+@keyframes slide { 0%, 20% { transform: translateX(var(--from)); } 100% { transform: none; } }
+.clock-slide { animation: slide 1.8s cubic-bezier(0.3, 0, 0.2, 1) both; }
+.thread-after-slide { animation: appear 2.4s ease-out both; }
+.board-mark:not(:focus-visible) { outline: none; }
+.still .mark-gone { display: none; }
+.still .ring-new { animation: none; }
 @media (prefers-reduced-motion: reduce) {
+  .mark-gone { display: none; }
+  .ring-new, .clock-slide, .thread-after-slide { animation: none; }
   .status-out { display: none; }
   .status-in { animation: none; }
 }

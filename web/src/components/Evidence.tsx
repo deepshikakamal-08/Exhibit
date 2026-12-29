@@ -8,10 +8,10 @@ export interface Selection { title: string; status?: Status; why?: string; event
 
 interface Props {
   selection: Selection | null; events: Map<string, LogEvent>; current: Case; ref: Ref<HTMLElement>;
-  onOpen: (s: Selection) => void;
+  exhibits: Map<string, number>; onOpen: (s: Selection) => void;
 }
 
-export function Evidence({ selection, events, current, ref, onOpen }: Props) {
+export function Evidence({ selection, events, exhibits, current, ref, onOpen }: Props) {
   if (!selection) return null;
   const lines = selection.events.map((id) => events.get(id)).filter((e) => e !== undefined);
   const gaps = current.gaps.filter((g) => selection.gaps.includes(g.id));
@@ -23,13 +23,13 @@ export function Evidence({ selection, events, current, ref, onOpen }: Props) {
           {selection.status && <StatusLabel status={selection.status} />}
         </div>
         {selection.why && <p className="border-b border-rule p-5 text-lg">{selection.why}</p>}
-        {lines.length === 0 && (
+        {lines.length === 0 && selection.status && (
           <p className="p-5 text-lg">No log line supports this. That is why it is not proven.</p>
         )}
-        <ol>{lines.map((e) => <Line key={e.id} event={e} />)}</ol>
+        <ol>{lines.map((e) => <Line key={e.id} event={e} exhibit={exhibits.get(e.id)} />)}</ol>
         {gaps.length > 0 && (
-          <div className="border-t-2 border-red p-5">
-            <h3 className="text-xl font-bold text-red">Linked missing records</h3>
+          <div className={`p-5 ${selection.status ? "border-t-2 border-red" : ""}`}>
+            <h3 className="text-xl font-bold text-red">{selection.status ? "Linked missing records" : "What is missing"}</h3>
             <ul className="mt-3 space-y-4">
               {gaps.map((g) => (
                 <li key={g.id} className="text-lg [overflow-wrap:anywhere]">
@@ -66,10 +66,11 @@ export function EvidenceLinks({ gap, events, onOpen }: { gap: Gap; events: Map<s
 }
 
 /** One raw log line. React prints every value as text, so markup inside a log stays harmless. */
-function Line({ event: e }: { event: LogEvent }) {
+function Line({ event: e, exhibit }: { event: LogEvent; exhibit?: number }) {
   return (
     <li className="border-b border-rule p-5 last:border-b-0">
       <p className="flex flex-wrap gap-x-4 font-bold">
+        {exhibit && <span className="bg-ink px-2 text-paper">Exhibit {exhibit}</span>}
         <span>{SOURCE_LABEL[e.source]}</span>
         <span className="[overflow-wrap:anywhere]">{e.file}, line {e.line}</span>
       </p>
