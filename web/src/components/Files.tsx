@@ -14,10 +14,13 @@ export function Files({ current }: { current: Case }) {
               <span className="text-soft">
                 {f.source === "unknown" ? "Unknown format, not read" : `${SOURCE_LABEL[f.source]}, ${plural(f.events, "event")}`}
               </span>
-              <span className={`font-bold ${f.hash_ok || !current.saved ? "" : "text-red"}`}>
-                {!current.saved ? "Not stored" : f.hash_ok ? "✓ Stored copy matches" : "✕ Stored copy has changed"}
+              <span className={`font-bold ${f.hash_ok || f.not_copied || !current.saved ? "" : "text-red"}`}>
+                {f.not_copied ? "No copy kept, hash taken at import" : !current.saved ? "Not stored" : f.hash_ok ? "✓ Stored copy matches" : "✕ Stored copy has changed"}
               </span>
             </p>
+            {f.left_out && f.left_out.length > 0 && (
+              <p className="mt-1 text-lg [overflow-wrap:anywhere]">Not read: {f.left_out.map((x) => `${x.count.toLocaleString("en-IN")} (${x.text})`).join(", ")}</p>
+            )}
             {f.other_kinds && f.other_kinds.length > 0 && (
               <details className="mt-2">
                 <summary className="min-h-11 cursor-pointer py-2 font-bold">

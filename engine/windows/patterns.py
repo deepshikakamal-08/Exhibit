@@ -1,30 +1,36 @@
-"""Three patterns that only show when many lines are read together. The limits and their reasons are in config.py.
+"""Four patterns that only show when many lines are read together. The limits and their reasons are in config.py.
 
   spraying  one source fails on many accounts, with few tries on each (ATT&CK T1110.003)
   tickets   one account asks for weakly encrypted tickets of several service accounts (T1558.003, Kerberoasting)
   shares    one account opens shares on several computers (T1135)
-Backups, monitoring tools and servers with old saved passwords do the same, so all three are only for review.
+  files     one program changes very many user files quickly (T1486)
+Backups, file syncs, monitoring tools and servers with old saved passwords do the same, so all of them are only for review.
 The IDs were checked on attack.mitre.org on 30 December 2026.
 """
+import re
 from collections import Counter, defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .. import config as c
-from .links import is_single, seconds
+from ..parsers.windows import base
+from .links import Action, is_single, seconds
 
 SERVICE_ACCOUNTS = {"system", "local service", "network service", "anonymous logon"}
 RIGHT_PASSWORD = {0xC0000071, 0xC0000224, 0xC0000193, 0xC0000072, 0xC000006F, 0xC0000070, 0xC000015B}  # expired, disabled, not now, not here
 WEAK = 0x17                              # RC4, which is quick to guess offline
 EVERY_LOGIN = {"SYSVOL", "NETLOGON", "PRINT$"}  # Windows opens these by itself
+USER_FILE = re.compile(r"^(\\\\\?\\)?([a-z]:|\\device\\harddiskvolume\d+)\\(users|documents and settings)\\[^\\]+\\(?!appdata\\|local settings\\|application data\\)", re.IGNORECASE)
 LIST_SHARES = "srvsvc"                   # the pipe behind "show me your shares". IPC$ alone serves many other things
 
 
 @dataclass
 class Pattern:
-    kind: str           # spraying | tickets | shares
+    kind: str           # spraying | tickets | shares | files
     user: str | None    # who, for tickets and shares
-    source: str | None  # the computer or address behind it, if one is known
+    source: str | None  # the computer or address behind it, if one is known. For files the program
     group: list         # actions in time order
+    files: list = field(default_factory=list)  # for files: one line for each changed file
+    start: object = None                       # for files: the start of that program, if it is in the logs
 
 
 def account(user):
@@ -120,6 +126,23 @@ def _shares(actions, network):
     for group in _by(opened, lambda a: account(a.user)).values():
         if found := _many_different(group, lambda a: a.host, c.SHARE_COMPUTERS, c.SHARE_WINDOW_S):
             yield Pattern("shares", found[0].user, _one_source(found), found)
+
+
+def many_files(events, actions):
+    """Looks at the names of changed files only. What was written is not in the logs."""
+    changed = _by([e for e in events if e.changed and e.pid is not None and e.object and USER_FILE.search(e.object)],
+                  lambda e: (e.host, e.pid, (base(e.program) or "").lower()))
+    for (host, pid, name), lines in changed.items():
+        found = _many_different(lines, lambda e: e.object.lower(), c.MANY_FILES, c.MANY_FILES_S)
+        if not found:
+            continue
+        files = list({e.object.lower(): e for e in reversed(found)}.values())[::-1]
+        starts = [a for a in actions if a.kind == "program" and a.host == host and any(e.pid == pid for e in a.lines)
+                  and (base(a.first.program) or "").lower() == name and seconds(a, files[0]) >= -c.SAME_ACTION_S]
+        start = starts[-1] if starts else None
+        user = files[0].user or (start and start.user)
+        shown = files if len(files) <= c.MAX_CITED else files[:c.MAX_CITED // 2] + files[-c.MAX_CITED // 2:]
+        yield Pattern("files", user, base(files[0].program) or "An unknown program", [Action("files", host, user, files[0].when, shown)], files, start)
 
 
 def _counts(a, network):

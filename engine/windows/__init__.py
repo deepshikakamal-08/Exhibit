@@ -4,6 +4,8 @@
   links.py            clocks of the computers, and lines that belong together
   rules.py            two general rules, and the password guessing rule of the exam portal
   patterns.py         password spraying, Kerberoasting and share discovery
+  exports.py          Splunk exports: Sysmon lines, and firewall lines beside them
+  firewall.py         time zone and clock error of the firewall, and which of its lines is about which connection
   sigma/, leads.py    public detection rules, and what their matches are linked to
   findings.py         the facts with their proof labels
 The result has the same shape as an exam portal case, plus "kind": "windows".
@@ -17,49 +19,70 @@ from .. import instructions
 from ..claims import count
 from ..models import in_words, iso
 from ..parsers import windows as parser
-from . import findings, leads, links, rules
+from . import findings, firewall, leads, links, rules
+from .exports import Exports
 from .patterns import account
 
 CAUSE = "The missing data was deleted, never logged, or left out of this file. The logs alone cannot tell which."
 
 
-def steps(name, data):
-    checker = leads.Checker()
-    events, others, lines, report, zones = parser.parse(name, data, checker)
-    yield "read", len(lines) + len(report["bad_lines"]) + report["copies"]
+def steps(name, data, imported=False):
+    """imported: by the import command, which has no browser that must stay quick."""
+    checker = leads.Checker(c.IMPORT_SIGMA_SECONDS if imported else None)
+    yield from _investigate(name, parser.parse(name, data, checker, c.IMPORT_LINES if imported else None), checker)
+
+
+def steps_of_exports(paths, computer=None):
+    """Splunk exports. computer: read only this one, and the firewall lines with its address."""
+    exports, checker = Exports(paths, computer), leads.Checker(c.IMPORT_SIGMA_SECONDS)
+    yield from _investigate("", exports.read(checker), checker, exports)
+
+
+def _investigate(name, found, checker, exports=None):
+    events, others, lines, report, zones = found
+    walls = exports.firewall if exports else []
+    yield "read", len(lines) + len(report["bad_lines"]) + report["copies"] + len(walls)
     lines_by_host = Counter(x.host for x in lines)
     short = short_names(lines_by_host)
     clocks, checked = links.correct_clocks(events + others, lines_by_host, short) if lines else ([], set())
+    wall_clocks, sure = firewall.correct_clocks(walls, events)
+    clocks += wall_clocks
     yield "clocks", sum(x["pairs"] or 0 for x in clocks)
 
     fixes = {h: next((x["clock_fix_s"] for x in clocks if x["host"] == short[h]), 0) for h in lines_by_host}
-    gaps, beside = number_gaps(name, lines, zones, fixes, {e.line: e for e in events + others}, short)
-    events += beside
+    gaps, beside = number_gaps(name, lines, zones, fixes, {int(e.id[4:]): e for e in events + others}, short)
+    if exports:
+        for e in beside:
+            exports.place(e)
+        short.update({x["host"]: x["host"] for x in wall_clocks})
+        report["events"] += len(walls)
+    walls.sort(key=lambda e: e.when)
+    events += beside + walls
     events.sort(key=lambda e: (e.when, e.line))  # links.build needs them in this order
     yield "gaps", len(gaps)
 
-    actions, network = links.build(events, checked, short)
-    stories, waves, patterns = rules.find(actions, network)
-    matches, left_out = leads.find(actions, others, checker.hits)
+    actions, network = links.build(events, checked | sure, short)
+    network.confirmed = firewall.match(walls, [e for e in events if not e.id.startswith("fw-")], sure)
+    stories, waves, patterns = rules.find(actions, network, events)
+    matches, left_out = leads.find(actions, events, others, checker.hits)
     events = sorted(events + others, key=lambda e: (e.when, e.line))
     claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked)
     about_rules = leads.shown(checker, left_out)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
-    ai_text = instructions.find([_words(e) for e in events], [(name, b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
+    ai_text = instructions.find((_words(e) for e in events), [(b.get("file", name), b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
     yield "claims", len(claims)
 
     raw_wanted = {i for x in claims for i in x.evidence} | {i for g in gaps for i in (g["after_event"], g["before_event"])}
     raw_wanted |= {e.id for a in actions if a.verdict for e in a.lines}
     span = max(e.when for e in events) - min(e.when for e in events) if events else timedelta(0)
-    yield "result", {
+    result = {
         "kind": "windows",
-        "files": [report],
+        "files": exports.files if exports else [report],
         "suspicious_score": c.SUSPICIOUS,
         "lost_logs": [],
         "clocks": clocks,
-        "events": [_shown(e, short, e.id in raw_wanted) for e in events],
         "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
-        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short),
+        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short, (exports.filters() if exports else []) + leads.unchecked(about_rules)),
         "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
@@ -67,13 +90,31 @@ def steps(name, data):
         "challenges": [],
         "actions": show_actions(actions, network, gaps, short),
         "sigma": about_rules,
-        "limitations": leads.limits(about_rules) + limitations(report, zones, clocks, short)}
+        "limitations": leads.limits(about_rules) + (exports.limitations() + _seen_by_firewall(events, network) if exports else [])
+        + limitations(report, zones, clocks, short)}
+    # A big import holds a million lines. Each is freed as soon as it is written down, so they are never in memory twice
+    del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text
+    if exports:
+        exports.firewall = []
+    for i, e in enumerate(events):
+        events[i] = _shown(e, short, e.id in raw_wanted)
+    result["events"] = events
+    yield "result", result
 
 
 def short_names(hosts):
     """'WORKSTATION5' for 'WORKSTATION5.theshire.local', unless two computers would then look the same."""
     first = Counter(h.partition(".")[0].lower() for h in hosts)
     return {h: h.partition(".")[0] if first[h.partition(".")[0].lower()] == 1 else h for h in hosts}
+
+
+def _seen_by_firewall(events, network):
+    """How many connections of the computers the firewall also recorded."""
+    if not any(e.id.startswith("fw-") for e in events):
+        return []
+    own = [e for e in firewall.complete(events) if not e.id.startswith("fw-")]
+    return [f"The firewall also recorded {sum(e.id in network.confirmed for e in own):,} of {len(own):,} connections of the computers: both addresses, both ports, and at most "
+            f"{c.FIREWALL_MATCH_S} seconds apart. Connections inside one network do not pass a firewall, so the others are not evidence gaps."]
 
 
 def _length(span):
@@ -136,14 +177,17 @@ def number_gaps(name, lines, zones, fixes, events, short):
 
 # ---------- assessment and what the screens need ----------
 
-def assess(stories, waves, patterns, matches, events, report, ai_text, short):
+def assess(stories, waves, patterns, matches, events, report, ai_text, short, incomplete=()):
     """The same verdicts as for the exam portal. Only password guessing makes it "attack"."""
-    reasons = []
+    reasons = [*incomplete]
     for wave in waves:
         users = {a.user for a in wave}
         reasons.append(f"{len(wave):,} failed logins against {count(len(users), 'account')} came close together.")
     for p in patterns:
         n = len({counted(a, p.kind) for a in p.group})
+        if p.kind == "files":
+            reasons.append(f"{p.source} changed {len(p.files):,} user files on {short[p.group[0].host]} in a short time.")
+            continue
         reasons.append({"spraying": f"Possible password spraying: {p.source} failed on {n:,} accounts, with few tries on each.",
                         "tickets": f"Possible Kerberoasting: {(p.user or '').partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts.",
                         "shares": f"{p.user} opened shares on {n:,} computers."}[p.kind])
@@ -167,12 +211,15 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short):
         verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program or an old system can look the same."
     elif stories or patterns:
         verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
-        innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work"}
+        innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work",
+                    "files": "a file sync, a backup that is played back or an archive being unpacked"}
         if kinds:
             note = f"It may be {' or '.join(innocent[k] for k in innocent if k in kinds)}. A person should check."
         if matches:
             note = f"{note} A rule match is a lead, not proof."
-        if not any(e.action == "login_failed" for e in events):
+        if not any((e.action or "").startswith("login") for e in events):
+            reasons.append("This file holds no login lines, so password guessing could not be checked.")
+        elif not any(e.action == "login_failed" for e in events):
             reasons.append("There is no failed login in this file, so no sign of password guessing.")
     elif matches:
         verdict, note = "review", "A rule match is a lead, not proof. Administrators and installers cause many of them. A person should check."
@@ -203,7 +250,7 @@ def show_actions(actions, network, gaps, short):
     text = {"login_ok": "{user} logged in to {host}", "login_failed": "Failed login as {user}, recorded on {host}",
             "check": "The password of {user} was right, checked by {host}", "ticket": "{user} asked {host} for a ticket of {object}",
             "share": "{user} opened the share {object} on {host}", "program": "{user} started {program} on {host}",
-            "account": "{user} created the account {object} on {host}", "rule": "{host}, line that matches the Sigma rule {title}"}
+            "account": "{user} created the account {object} on {host}", "files": "{program} changed many user files on {host}", "rule": "{host}, line that matches the Sigma rule {title}"}
     used, rows = set(), []
     for a in sorted(actions, key=lambda a: a.verdict is None):
         extra = [e for e in a.network if e.id not in used]
@@ -211,13 +258,35 @@ def show_actions(actions, network, gaps, short):
         what = text[a.kind if a.kind == "check" else a.login_result or a.kind].format(user=a.user or "Somebody", host=short[a.host], program=parser.base(a.first.program) or "a program",
                                                      object=a.first.object or "unknown", title=a.title)
         rows.append((a, [*a.lines, *extra], what))
-    for same in network.by_ends.values():
+    for same in _connections(network, used):
         left = [e for e in same if e.id not in used]
         if len(left) > 1:
+            used.update(e.id for e in left)
             rows.append((links.Action("connection", left[0].host, None, left[0].when, left), left, f"Connection {left[0].object}"))
     rows.sort(key=lambda r: (r[0].when, r[0].first.line))
     return [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when), "result": a.login_result, "events": [e.id for e in lines],
              "gaps": [], "network_by_time_only": False, "verdict": a.verdict, "text": what} for n, (a, lines, what) in enumerate(rows, 1)]
+
+
+def _connections(network, used):
+    """Lines about one connection. A port is used again later, so lines far apart in time are about different connections."""
+    with_firewall = defaultdict(list)
+    for same in network.by_ends.values():
+        for e in same:
+            if e.id in network.confirmed:
+                with_firewall[network.confirmed[e.id].id].append(e)
+    walls = {e.id: e for e in network.confirmed.values()}
+    yield from ([*lines, walls[i]] for i, lines in with_firewall.items())
+    for same in network.by_ends.values():
+        part = []
+        for e in same:
+            if e.id.startswith("fw-") or e.id in network.confirmed:
+                continue
+            if part and links.seconds(part[-1], e) > c.PAIR_WINDOW_S:
+                yield part
+                part = []
+            part.append(e)
+        yield part
 
 
 def limitations(report, zones, clocks, short):
@@ -232,8 +301,8 @@ def limitations(report, zones, clocks, short):
     if report["bad_lines"]:
         found.append(f"{count(len(report['bad_lines']), 'line')} could not be read.")
     return found + [
-        "Only fixed rules look at these logs: a program right after a remote login, a new account, password guessing and spraying, Kerberoasting, and shares opened on "
-        "several computers. All look at short times, so the same done slowly is missed. Programs started by Windows itself for a remote user, "
+        "Only fixed rules look at these logs: a program right after a remote login, a new account, password guessing and spraying, Kerberoasting, shares opened on "
+        "several computers, and one program changing very many user files. All look at short times, so the same done slowly is missed. Programs started by Windows itself for a remote user, "
         "such as a service, are missed.",
         "The Security log and the Sysmon log of one computer count as two logs, but whoever controls that computer controls both.",
         "Not every computer logs every kind of event, so a line missing from one log is not reported as a gap. Only skipped record numbers are.",

@@ -119,7 +119,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
           {r.files.map((f) => (
             <li key={f.name} className="border-b border-rule py-3 text-lg">
               <b className="[overflow-wrap:anywhere]">{f.name}</b> <span className="text-soft">{f.source === "unknown" ? "Unknown format, not read" : `${SOURCE_LABEL[f.source]}, ${plural(f.events, "event")}`}, {plural(f.size, "byte")}. </span>
-              <b className={f.hash_ok ? "" : "text-red"}>{f.hash_ok ? "Stored copy matches" : "Stored copy has changed"}</b>
+              <b className={f.hash_ok || f.not_copied ? "" : "text-red"}>{f.not_copied ? "No copy kept, hash taken at import" : f.hash_ok ? "Stored copy matches" : "Stored copy has changed"}</b>
               <span className="block font-mono text-base [overflow-wrap:anywhere]">{f.sha256}</span>
             </li>
           ))}

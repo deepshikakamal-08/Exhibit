@@ -16,7 +16,7 @@ from ..models import in_words
 from ..parsers.windows import base
 
 REMOTE_TYPES = (3, 8, 10)  # over the network, over the network with a readable password, remote desktop
-LOG_NAMES = {"security": "Security log", "microsoft-windows-sysmon/operational": "Sysmon log"}
+LOG_NAMES = {"fortigate traffic": "Firewall log", "security": "Security log", "microsoft-windows-sysmon/operational": "Sysmon log"}
 
 
 def log_name(channel):
@@ -26,7 +26,7 @@ def log_name(channel):
 @dataclass
 class Action:
     """The lines about one login, program start, new account or connection."""
-    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share | rule
+    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share | files | rule
     host: str
     user: str | None
     when: object
@@ -55,6 +55,7 @@ class Network:
     """All connection lines, by their two ends. Ends that many computers share, such as ::1, say nothing between computers."""
 
     def __init__(self, events):
+        self.confirmed = {}  # line of a computer -> the firewall line about the same connection
         self.by_ends, self.by_end, self.addresses = defaultdict(list), defaultdict(list), defaultdict(set)
         for e in events:
             if e.source != "network" or None in (e.src_ip, e.port, e.dst_ip, e.dst_port):
@@ -113,7 +114,7 @@ def same_program(events):
         actions.append(action)
     files = defaultdict(list)
     for e in events:
-        if e.source == "file" and e.pid is not None:
+        if e.source == "file" and e.pid is not None and e.event_id in (11, 4663):
             files[e.host, e.pid, (base(e.program) or "").lower()].append(e)
     for key, starts in waiting.items():
         for a, following in zip(starts, [*starts[1:], None]):  # a process number is used again later

@@ -34,12 +34,16 @@ def _sessions(login):
     return {(login.host, s) for s in (login.first.session, login.first.other_session) if s}
 
 
-def find(actions, network):
+def find(actions, network, events=()):
     """Marks actions and returns (stories, waves of password guessing, patterns)."""
-    found = patterns.find(actions, network)
+    bursts = list(patterns.many_files(events, actions))
+    found = [*patterns.find(actions, network), *bursts]
+    actions += [a for p in bursts for a in p.group]
+    actions.sort(key=lambda a: (a.when, a.first.line))
     how = {"spraying": ("review", c.POINTS_SPRAYING, "One source failed on many accounts, with few tries on each"),
            "tickets": ("review", c.POINTS_TICKETS, "One account asked for weakly encrypted tickets of several services"),
-           "shares": ("review", c.POINTS_SHARES, "One account opened shares on several computers")}
+           "shares": ("review", c.POINTS_SHARES, "One account opened shares on several computers"),
+           "files": ("review", c.POINTS_FILES, "One program changed very many user files in a short time")}
     for p in found:
         for a in p.group:
             _mark(a, *how[p.kind])

@@ -3,7 +3,7 @@
 A label counts different logs: the Security log and the Sysmon log of one computer, or logs of two computers.
 Command lines can hold passwords, so a finding names the program only. The full line is in the evidence.
 """
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from .. import config as c
@@ -51,12 +51,12 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
     for wave in waves:
         _guessing(add, wave, actions, short)
     for p in patterns:
-        {"spraying": _spraying, "tickets": _tickets, "shares": _shares}[p.kind](add, p, actions, short, logs_of)
+        {"spraying": _spraying, "tickets": _tickets, "shares": _shares, "files": _files}[p.kind](add, p, actions, short, logs_of)
     for s in stories:
         _entry(add, s, network, short, logs_of, checked)
         _work(add, s, short, logs_of)
         _impact(add, s, actions, short)
-    near = _nearby(stories, [*waves, *(p.group for p in patterns), *([e for x in m.items for e in x] for m in matches)], gaps, network)
+    near = _nearby(stories, [*waves, *(p.files or p.group for p in patterns), *([e for x in m.items for e in x] for m in matches)], gaps, network)
     if stories or waves or patterns:
         if near:
             add("impact", f"Whether anyone removed log lines. {count(len(near), 'evidence gap')} in this period, but each line was deleted or "
@@ -67,6 +67,8 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         add("impact", "No impact can be shown: no new account is recorded.", review=False)
     for m in matches:
         _match(add, m, short, logs_of)
+    if network.confirmed:
+        _connections(add, patterns, matches, network, short)
     return claims
 
 
@@ -119,6 +121,40 @@ def _spraying(add, p, actions, short, logs_of):
             "Linked by account, source and time only. It could be the real user.")
     else:
         add("entry", "Whether any of these passwords worked. No login from the same source could be linked to them.", proven=False)
+
+
+def _files(add, p, actions, short, logs_of):
+    host, n = short[p.group[0].host], len(p.files)
+    add("impact", f"{p.source} changed {n:,} user files on {host}{f' as {p.user}' if p.user else ''} {times(p.files)}.", [[e] for e in p.files],
+        "Encrypting files for ransom looks like this. So do the first run of a file sync, a backup that is played back, and an archive being unpacked.", "files")
+    add("impact", "Whether these files were encrypted. The lines hold the names of the files, not what is in them.", proven=False)
+    if p.start:
+        add("action", f"{p.source} was started on {host}{f' by {p.start.user}' if p.start.user else ''} {times([p.start])}.", [p.start.lines],
+            f"Linked by process number to the {n:,} changed files. Shown by {logs_of([p.start.lines])}.", "program")
+    else:
+        add("action", f"When and by whom {p.source} was started on {host}. Its start is not in this file.", proven=False)
+
+
+def _connections(add, patterns, matches, network, short):
+    """Connections of the programs named in the findings above, with the firewall as a second log. Linked by process number and program."""
+    programs = {}
+    for e in [e for p in patterns if p.kind == "files" for e in p.files[:1]] + [x[0] for m in matches for x in m.items]:
+        if e.pid is not None and e.program:
+            programs.setdefault((e.host, e.pid, base(e.program).lower()), base(e.program))
+    own = defaultdict(list)
+    for same in network.by_ends.values():
+        for e in same:
+            if (key := (e.host, e.pid, (base(e.program) or "").lower())) in programs:
+                own[key].append(e)
+    for key, lines in list(own.items())[:c.MANY_LISTED]:
+        lines.sort(key=lambda e: (e.when, e.line))
+        both = [[e, network.confirmed[e.id]] for e in lines if e.id in network.confirmed]
+        alone = [[e] for e in lines if e.id not in network.confirmed]
+        for items, more, why in ((both, "", "The computer and the firewall both recorded them: same addresses, same ports, close in time."),
+                                 (alone, " more" if both else "", "Only the computer recorded them. The firewall does not see connections inside one network.")):
+            if items:
+                add("action", f"{programs[key]} on {short[key[0]]} opened {len(items):,}{more} connection{'' if len(items) == 1 else 's'} "
+                              f"to {_names_of(x[0].dst_ip for x in items)} {times([x[0] for x in items])}.", items, why, "connections")
 
 
 def _names_of(values):

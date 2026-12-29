@@ -7,6 +7,7 @@ from . import actions, assess, claims, clocks, coordinator, defence, gaps, instr
 from . import config as c
 from .models import iso
 from .parsers import auth, detect, parse_file
+from .parsers import splunk
 from .parsers.windows import looks_like
 
 
@@ -36,13 +37,24 @@ def lost_logs(events, present):
     return lost
 
 
-def steps(files, now=None):
-    """The analysis, reporting each step with its real count as it finishes. The last item is the result."""
+def steps_of_exports(paths, computer=None):
+    """The same for Splunk exports, which are read as a stream. Only the import command uses this."""
+    try:
+        yield from windows.steps_of_exports(paths, computer)
+    except ValueError as problem:
+        raise CaseError(str(problem)) from None
+
+
+def steps(files, now=None, imported=False):
+    """The analysis, reporting each step with its real count as it finishes. The last item is the result.
+    imported: by the import command, which has larger limits."""
+    if any(splunk.looks_like(data) for _, data in files):
+        raise CaseError("This is a Splunk export. Import it with: python -m engine.import_logs <file>")
     if any(looks_like(data) for _, data in files):
         if len(files) > 1:
             raise CaseError("A Windows event file is investigated on its own. Upload it alone.")
         try:
-            yield from windows.steps(*files[0])
+            yield from windows.steps(*files[0], imported)
         except ValueError as problem:
             raise CaseError(str(problem)) from None
         return

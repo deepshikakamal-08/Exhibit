@@ -3,8 +3,8 @@ import type { Assessment, Case, Clock, Gap, Source, Stage, Status } from "./type
 export const STATUS_LABEL: Record<Status, string> = {
   corroborated: "Corroborated", single_source: "Single source", not_proven: "Not proven",
 };
-export const SOURCE_LABEL: Record<Source, string> = {
-  auth: "Login log", file: "File log", process: "Program log", network: "Firewall log", other: "Other log", windows: "Windows event file",
+export const SOURCE_LABEL: Record<Source | "splunk", string> = {
+  auth: "Login log", file: "File log", process: "Program log", network: "Firewall log", other: "Other log", windows: "Windows event file", splunk: "Splunk export",
 };
 /** Windows events say which log of which computer they are from. */
 export const logName = (x: { source: Source; log?: string }) => x.log ?? SOURCE_LABEL[x.source];
@@ -47,7 +47,7 @@ export function clockLine(current: Case): string {
   const others = current.clocks.filter((c) => c.status !== "reference");
   if (!others.length) return "Only one computer in this file, so there was no second clock to check";
   const checked = others.filter((c) => c.status === "corrected").length;
-  return `Clocks of ${checked} of ${plural(others.length, "other computer")} checked against ${current.clocks.find((c) => c.status === "reference")?.host}`;
+  return `Clocks of ${checked} of ${plural(others.length, others.every((c) => c.host?.startsWith("firewall ")) ? "firewall" : "other computer")} checked against ${current.clocks.find((c) => c.status === "reference")?.host}`;
 }
 
 /** The firewall clock in one sentence, from real values only. */

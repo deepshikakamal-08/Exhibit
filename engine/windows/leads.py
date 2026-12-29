@@ -24,20 +24,21 @@ def library():
 class Checker:
     """Given to the parser, which shows it every line once. Remembers the rules that each line matches."""
 
-    def __init__(self):
+    def __init__(self, seconds=None):
         self.library, self.start, self.hits, self.unchecked = library(), monotonic(), {}, 0
+        self.seconds = c.SIGMA_SECONDS if seconds is None else seconds
 
     def __call__(self, number, channel, kind, row):
         """None: no rule asks for this kind. Else whether the line matches."""
         plain, renamed = self.library.for_kind(channel, kind)
         if not plain and not renamed:
             return None
-        if monotonic() - self.start >= c.SIGMA_SECONDS:
+        if monotonic() - self.start >= self.seconds:
             self.unchecked += 1
             return None
         found = self.library.find(channel, kind, row)
         if found:
-            self.hits[number] = found
+            self.hits[f"win-{number}"] = found
         # Rules that only search for words in any log do not make a kind of line a checked one
         return bool(found) or (False if any(not r.any_log for r in (*plain, *renamed)) else None)
 
@@ -58,8 +59,8 @@ class Lead:
         return self.items[0][0].when
 
 
-def find(actions, others, hits):
-    """others: matching lines of kinds that nothing else reads. Marks the actions, adds one for each other line,
+def find(actions, events, others, hits):
+    """events: lines the engine reads itself. others: matching lines of kinds that nothing else reads. Marks the actions, adds one for each other line,
     and returns (leads, the most serious first and only up to the limit, how many were left out)."""
     owner = {e.id: a for a in actions for e in a.lines}
     alone = {e.id: Action("rule", e.host, e.user, e.when, [e]) for e in others}
@@ -79,13 +80,13 @@ def find(actions, others, hits):
         return near[-1] if near else None
 
     leads, seen = {}, {}
-    lines = [e for a in actions for e in (*a.lines, *a.touched, *a.network) if e.line in hits] + others
-    for e in sorted({e.id: e for e in lines}.values(), key=lambda e: (e.when, e.line)):
+    lines = [e for e in events if e.id in hits] + others  # also lines that belong to no action, such as a lone connection
+    for e in sorted(lines, key=lambda e: (e.when, e.line)):
         own = owner.get(e.id)
         start = own if own and own.kind == "program" else None
         program = start or program_of(e)
         user = (own and own.user) or e.user or (program and program.user)
-        for rule in hits[e.line]:
+        for rule in hits[e.id]:
             lead = leads.setdefault((rule.id, e.host, account(user)), Lead(rule, e.host, user))
             thing = (id(lead), id(own) if own else e.id)
             if thing in seen:
@@ -104,7 +105,7 @@ def find(actions, others, hits):
                 earlier = [a for a in logins[e.host, account(user)] if seconds(a, e) >= 0]
                 if earlier:
                     lead.guessed[id(earlier[-1])] = earlier[-1]
-        _mark(own or alone.setdefault(e.id, Action("rule", e.host, user, e.when, [e])), e, hits[e.line], user)
+        _mark(own or alone.setdefault(e.id, Action("rule", e.host, user, e.when, [e])), e, hits[e.id], user)
     actions += alone.values()
     actions.sort(key=lambda a: (a.when, a.first.line))
     ordered = sorted(leads.values(), key=lambda x: (x.rule.level != "critical", x.when, x.rule.title))
@@ -125,6 +126,12 @@ def shown(checker, left_out):
     lib = checker.library
     return {"loaded": len(lib.rules), "skipped": sum(lib.skipped.values()), "reasons": [{"text": k, "count": n} for k, n in lib.skipped.most_common()],
             "commit": lib.commit, "problem": lib.problem, "unchecked": checker.unchecked, "left_out": left_out}
+
+
+def unchecked(about):
+    """Said in the assessment too, because an incomplete check must not look complete."""
+    n = about["unchecked"]
+    return [f"{count(n, 'line')} {'was' if n == 1 else 'were'} not checked against the Sigma rules, because the time for it was used up."] if n else []
 
 
 def limits(about):

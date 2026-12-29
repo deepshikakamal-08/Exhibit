@@ -77,7 +77,7 @@ def write(case):
         "rejections": [{"text": r["text"], "why": check.REASONS[r["reason"]]} for r in rejected[:c.AI_ITEMS]],
         "sections": {name: [x for x in lines if x["section"] == name] for name in ("summary", "findings", "worth_a_look", "explanations", "not_proven")},
         "timeline": template.timeline(case), "limitations": template.limitations(case),
-        "files": [{k: f[k] for k in ("name", "source", "events", "size", "sha256", "hash_ok")} for f in case["files"]],
+        "files": [{k: f[k] for k in ("name", "source", "events", "size", "sha256", "hash_ok")} | ({"not_copied": True} if f.get("not_copied") else {}) for f in case["files"]],
     }
 
 

@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from . import config as c
 from . import missing, search, store
-from .analyse import CaseError, steps
+from .analyse import CaseError, steps, steps_of_exports
 from .models import iso
 from .parsers import PARSERS, split_lines
 from .parsers.windows import looks_like
@@ -52,13 +52,31 @@ def create_steps(files, short=False, most=None):
             raise CaseError(f"A file is larger than {limit // 1024 ** 2} MB.")
     hashes = [hashlib.sha256(data).hexdigest() for _, data in files]
     now = datetime.now(timezone.utc)
-    for step, value in steps(files, now):
+    for step, value in steps(files, now, imported=bool(most)):
         if step != "result":
             yield step, value
     for (_, data), digest, report in zip(files, hashes, value["files"]):
         report.update(size=len(data), sha256=digest)
     case = {"id": secrets.token_hex(8), "created_utc": iso(now), **value}
     yield "case", _keep(case, files, short)
+
+
+def create_from_exports(paths, computer=None, short=False):
+    """Splunk exports, for the import command. They can be very large, so they are read as a stream and no copy is kept: only size and hash."""
+    if not 1 <= len(paths) <= c.MAX_FILES:
+        raise CaseError(f"Give 1 to {c.MAX_FILES} files.")
+    if len({p.name for p in paths}) != len(paths):
+        raise CaseError("Two files have the same name.")
+    facts = [{"size": p.stat().st_size, "sha256": _hash(p), "not_copied": True} for p in paths]
+    now = datetime.now(timezone.utc)
+    for step, value in steps_of_exports(paths, computer):
+        if step != "result":
+            yield step, value
+    if [p.stat().st_size for p in paths] != [f["size"] for f in facts]:
+        raise CaseError("A file changed while it was read. Try again.")
+    for report, fact in zip(value["files"], facts):
+        report.update(fact)
+    yield "case", _keep({"id": secrets.token_hex(8), "created_utc": iso(now), **value}, None, short)
 
 
 # ---------- keeping a case ----------
@@ -73,7 +91,7 @@ def _keep(case, files, short):
     folder = c.CASES / case["id"]
     try:
         folder.mkdir(parents=True)
-        for i, ((_, data), report) in enumerate(zip(files, case["files"]), 1):
+        for i, ((_, data), report) in enumerate(zip(files or (), case["files"]), 1):
             original = folder / f"original{i}.bin"
             original.write_bytes(data)
             original.chmod(stat.S_IREAD)

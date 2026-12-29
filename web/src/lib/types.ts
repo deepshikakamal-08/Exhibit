@@ -39,7 +39,8 @@ export interface Clock {
 }
 
 export interface CaseFile {
-  name: string; source: Source | "unknown"; events: number; size: number; note?: string;
+  name: string; source: Source | "unknown" | "splunk"; events: number; size: number; note?: string;
+  not_copied?: boolean; left_out?: { text: string; count: number }[]; // Splunk exports: only hashed, and what was not read
   other_events?: number; checked_events?: number; other_kinds?: { log: string; event_id: number; count: number; checked?: boolean }[]; copies?: number; // Windows event files
   bad_lines: { line: number; reason: string; raw: string }[]; // the first 50
   bad_lines_total: number;
@@ -118,5 +119,5 @@ export interface Report {
   asked: number; kept: number; copied: number; rejected: number; no_answer: number;
   reasons: { text: string; count: number }[]; rejections: { text: string; why: string }[];
   sections: Record<"summary" | "findings" | "worth_a_look" | "explanations" | "not_proven", ReportLine[]>;
-  timeline: TimelineRow[]; limitations: string[]; files: Pick<CaseFile, "name" | "source" | "events" | "size" | "sha256" | "hash_ok">[];
+  timeline: TimelineRow[]; limitations: string[]; files: Pick<CaseFile, "name" | "source" | "events" | "size" | "sha256" | "hash_ok" | "not_copied">[];
 }

@@ -52,6 +52,13 @@ ROAST_WINDOW_S = 10 * 60     # normal use of services is spread over the day
 # Share discovery: one account opens shares on several computers. Only ever "needs review", so the limits may be sensitive
 SHARE_COMPUTERS = 3          # normal is one file server, sometimes two. Shares that every login opens do not count
 SHARE_WINDOW_S = 2 * 60      # a tool needs seconds. A person who opens folders by hand is slower
+# Splunk exports, for python -m engine.import_logs only (parsers/splunk.py, windows/exports.py)
+IMPORT_LINES = 2_000_000          # lines kept in one case. Everything is in memory while it is analysed
+IMPORT_SIGMA_SECONDS = 60 * 60
+EXPORT_BYTES = 64 * 1024 ** 3     # unpacked. Lines are read one by one, so this only bounds the time
+EXPORT_RATIO = 100                # logs with many repeated field names pack about 20 times smaller. 1,000 times is a trap
+EXPORT_RATIO_FROM = 64 * 1024 ** 2  # a small file cannot do harm, whatever its ratio
+EXPORT_BAD_LINES = 10_000         # with more unreadable lines than this it is not an export
 # Sigma rules (engine/windows/sigma)
 SIGMA_FIELD_CHARS = 33_000   # a command line in Windows is never longer. More text in one field is not checked
 SIGMA_REGEX_CHARS = 10_000   # regular expressions look at this much of a field
@@ -60,6 +67,11 @@ SIGMA_CONDITION_WORDS = 300
 SIGMA_SECONDS = 60           # then the remaining lines are not checked, and the case says so
 SIGMA_FINDINGS = 60
 POINTS_SIGMA = 40            # enough to stand out on the board. Points never make an attack here
+# One program changing very many user files quickly, as when files are encrypted for ransom (ATT&CK T1486). Only ever "needs review"
+MANY_FILES = 100             # different files. A person saves a few in a minute, and a program with settings writes outside the user's own folders
+MANY_FILES_S = 60            # a program that encrypts must be quicker than the person who could pull the plug
+FIREWALL_MATCH_S = 60        # a computer and the firewall write whole seconds, and one of them may write late
+POINTS_FILES = 45
 POINTS_REMOTE_PROGRAM = 25
 POINTS_NEW_ACCOUNT = 35
 POINTS_SPRAYING = 45
