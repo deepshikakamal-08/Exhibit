@@ -10,6 +10,8 @@
 - Defence Mode ("Challenge this" on each main finding): DONE, tests in tests/test_defence.py and web/tests/challenge.test.ts
 - AI Report ("Write report", print view, offline template) and text aimed at an AI: DONE, tests in tests/test_report.py,
   tests/test_instructions.py and web/tests/report.test.ts. Tried with the real Gemini API on 29 Dec
+- Insider misuse (too many changes or downloads in a short time, or work at an odd hour, on the user's own computer): DONE,
+  tests in tests/test_insider.py, measured on 10 random weeks in tests/false_alarms.py
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env (the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -41,7 +43,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -53,6 +55,7 @@
   but has no ATT&CK tags and no words like "got in" or "attacker".
 - "No impact can be shown" is said only when no change or download is recorded for the unusual activity.
 - A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
+- An unusual amount or hour (`outliers.py`) is only ever "needs review". Its points never count towards an attack.
 - Challenge: claim (id), explanations[] (name, state, why, evidence[], settle), not_relevant[] (names of the other explanations)
 - Unknown source: return an unknown value, never a guess.
 - A claim with topic ai_text (text that looks like an instruction to an AI) is always `review` and has its own section, never a card.
@@ -65,6 +68,9 @@
 - `analyse.py` runs: `clocks.py` > `actions.py` (joins lines about the same action) > `scoring.py` > `gaps.py` > `claims.py`
 - `actions.py` `kind_of()` holds the portal's action words. A new source needs its words added there.
 - `guessing.py` finds many failed logins per account or in total, whatever the address. `scoring.py` sets each action's verdict.
+- `outliers.py` compares each account with its own other days and with other staff, and it must stand out from both: at least 3 times the usual
+  busiest hour (and 10 changes or 5 downloads), or more than 2 hours away from anyone's usual hours. Two colleagues just as busy that day make it quiet.
+  Known misses: the same burst on half of the days or more, and work spread thinly over a day.
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
@@ -78,6 +84,7 @@
 - `clocks.py` `estimate()` is the weaker clock check by time pattern, used only without enough login pairs. Status "estimated".
 - A claim lists at most the first and last 10 actions as evidence, and says so.
 - `tests/false_alarms.py` measures false alarms and misses on random weeks. Report its numbers, do not tune to them.
+  `tests/weeks.py` mixes extra work into a random week.
 - `cases.py` stores read-only originals and hashes. `api.py` is the web API. Limits and points are in `config.py`.
 - `tests/evaluate.py --sample` measures a run against the answer key and rewrites docs/sample_case.json.
 - ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.

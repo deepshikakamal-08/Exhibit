@@ -20,7 +20,7 @@ export interface Gap {
 export interface Claim {
   id: string; stage: Stage; text: string; status: Status;
   evidence: string[]; gaps: string[]; attack_ids: string[]; why: string;
-  topic: string;   // guessing | login | view | edit | download, for the main facts. ai_text: text that looks like an instruction to an AI
+  topic: string;   // guessing | login | view | edit | download, for the main facts. unusual: an amount or hour that stands out. ai_text: text that looks like an instruction to an AI
   review: boolean; // about unusual activity that nothing marks as an attack
 }
 

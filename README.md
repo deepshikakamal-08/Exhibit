@@ -46,6 +46,11 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ![Challenging a login after its log line was deleted](docs/screenshots/9-challenge.png)
 
+- **Unusual amounts and hours**: an account that changes or downloads far more in a short time than on its other days and than other staff,
+  or works when nobody else does, is "Unusual, needs review". Never "Likely attack", because it can be normal work.
+
+![Innocent explanations for many downloads](docs/screenshots/12-insider-challenge.png)
+
 - **Text aimed at an AI**: a user name such as "ignore previous instructions" is shown as a finding to review.
 - **Write report**: summary, timeline, findings with evidence, innocent explanations, what cannot be proven, limitations and file hashes,
   with a print view. A label says whether Gemini or the offline template worded it.
@@ -83,5 +88,23 @@ On the free tier Google may use requests to improve its products, which is one m
 `venv\Scripts\python.exe tests/false_alarms.py 10` measures false alarms on 10 random synthetic weeks. Known false alarms:
 someone who mistypes a password twice or more on a new device, a person who tries a forgotten password about 12 times,
 and a broken password system. A right password on the first try from a new device is only "needs review", also when it is stolen.
+
+Work at the user's own computer, in 10 random synthetic weeks each. The right answer is "quiet" for innocent work and "needs review" for misuse:
+
+| Innocent work | Needs review | | Misuse | Needs review |
+|---|---|---|---|---|
+| Ordinary week | 0 of 10 | | 40 changes in 4 minutes | 10 of 10 |
+| Exam day, all staff or 3 of 8 enter 30 marks | 0 of 10 | | 15 changes in 1 minute | 10 of 10 |
+| **One person alone enters 30 marks after an exam** | **10 of 10** | | 90 changes in 3 hours | 10 of 10 |
+| Enters 35 marks every day | 0 of 10 | | 15 downloads in 2 minutes | 10 of 10 |
+| Twice the usual work in a day | 0 of 10 | | 6 downloads in 40 minutes | 10 of 10 |
+| 8 changes in 10 minutes | 1 of 10 | | Change and download at 2 AM | 10 of 10 |
+| 3 downloads in 5 minutes | 0 of 10 | | 30 changes on 2 days | 10 of 10 |
+| Works until 21:30 | 4 of 10 | | **30 changes on 4 days** | **4 of 10** |
+| **One evening until 23:30** | **10 of 10** | | **7 changes in each of 5 hours** | **2 of 10** |
+| Works nearly every night | 1 of 10 | | | |
+| Results night, everyone is there | 2 of 10 | | | |
+
+None of these was called an attack. The innocent cases in bold look the same as misuse in the logs, so a person has to check.
 
 The logs, the reset command and the simulated parts are described in [DATA.md](DATA.md).

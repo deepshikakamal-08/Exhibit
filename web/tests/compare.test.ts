@@ -102,3 +102,13 @@ test("next to a likely attack, unusual activity by others stays off the cards", 
   const on = (verdict: string) => onCards({ assessment: { verdict }, claims } as unknown as Case).length;
   assert.deepEqual([on("attack"), on("review")], [1, 2]);
 });
+
+test("an unusual amount is the same finding when a deleted line changes its numbers", () => {
+  const act = (text: string, topic = "") => claimKey({ ...claim(text, "corroborated", topic), stage: "action" });
+  const amount = (n: number, day = 28) => act(`staff02 changed marks ${n} times in 4 minutes on ${day} Dec 2026. The busiest hour usually has ${n % 3} on other days.`, "unusual");
+  assert.equal(amount(40), amount(39));
+  assert.notEqual(amount(40), amount(40, 27));
+  assert.notEqual(amount(40), act("staff02 changed marks 2 times at 02:10 IST on 28 Dec 2026, when almost nobody works.", "unusual"));
+  assert.equal(act("staff02 changed marks 40 times, between 14:00:00 and 14:04:00 IST on 28 Dec 2026."), act("staff02 changed a mark at 28 Dec 2026 14:00:00 IST."));
+  assert.equal(act("The file log names 40 different marks in 40 of these changes."), act("The file log names 39 different marks in 39 of these changes."));
+});

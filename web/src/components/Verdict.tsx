@@ -54,7 +54,7 @@ export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) 
   if (current.assessment.verdict !== "attack" || !claims.length) return null;
   return (
     <Section title="Also unusual, needs review"
-      intro="Not marked as part of the attack. It may be the real user, for example on a new device. A person should check.">
+      intro="Not marked as part of the attack. It may be the real user on a new device, or normal work. A person should check.">
       <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>
