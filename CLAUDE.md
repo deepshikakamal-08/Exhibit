@@ -17,8 +17,8 @@
   false alarms 88 to 90 of 200. ML adds about 0.8 s to an investigation
 - Windows event files (public dataset, several computers): DONE, tests in tests/test_windows.py, results in docs/PUBLIC_DATA.md. The final file was
   run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
-- Windows rules for spraying, Kerberoasting and share discovery: rules DONE on branch windows-rules, tests in tests/test_windows_rules.py.
-  Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. Do not change the rules before they are run
+- Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
+  Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. The user decided to merge without running them. Never claim a result on unseen data
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
