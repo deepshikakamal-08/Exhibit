@@ -1,6 +1,6 @@
 {
- "id": "7d655b4f109928ef",
- "created_utc": "2026-12-29T14:23:59.865Z",
+ "id": "52bcd760497d0a97",
+ "created_utc": "2026-12-29T16:13:22.865Z",
  "files": [
   {
    "name": "auth.log",
@@ -113108,6 +113108,11 @@
    "staff07 was active from 192.168.1.200: the address is new for this account and almost nobody works at this hour."
   ],
   "note": "Fixed rules decide this. It is not proof: an honest person who mistypes a password can look the same."
+ },
+ "ml": {
+  "state": "only_rules",
+  "text": "Only the rules flag this. For ML it does not stand out from normal work, and ML does not look at failed logins.",
+  "notes": []
  },
  "claims": [
   {
