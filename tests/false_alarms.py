@@ -30,9 +30,8 @@ def week(number, attack=False):
 
 
 def verdict(result):
-    if any(c["attack_ids"] for c in result["claims"]):
-        return "attack"
-    return "review" if any(c["stage"] == "review" for c in result["claims"]) else "quiet"
+    said = result["assessment"]["verdict"]
+    return said if said in ("attack", "review") else "quiet"  # quiet: nothing unusual found, or a log is lost
 
 
 def failed(n, user="staff02"):

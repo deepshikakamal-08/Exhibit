@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { ist, plural, SOURCE_LABEL } from "../lib/format.ts";
+import { flaggedEvents } from "../lib/gaps.ts";
 import type { Case, LogEvent } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
@@ -16,8 +17,9 @@ function describe(e: LogEvent): string {
 export function Timeline({ current, onOpen }: { current: Case; onOpen: (s: Selection) => void }) {
   const [all, setAll] = useState(false);
   const [top, setTop] = useState(0);
-  const suspicious = useMemo(() => current.events.filter((e) => e.score >= current.suspicious_score), [current]);
-  const rows = all ? current.events : suspicious;
+  const flagged = useMemo(() => flaggedEvents(current), [current]);
+  const name = current.assessment.verdict === "attack" ? "Suspicious" : "Unusual";
+  const rows = all ? current.events : flagged;
   const first = Math.max(0, Math.floor(top / ROW) - EXTRA);
   const visible = rows.slice(first, first + Math.ceil(VIEW / ROW) + 2 * EXTRA);
 
@@ -30,11 +32,11 @@ export function Timeline({ current, onOpen }: { current: Case; onOpen: (s: Selec
   return (
     <Section title="Timeline" intro="In corrected time. Choose a line to see it in full.">
       <div className="mb-4 flex">
-        {tab(false, `Suspicious (${suspicious.length.toLocaleString("en-IN")})`)}
+        {tab(false, `${name} (${flagged.length.toLocaleString("en-IN")})`)}
         <span className="-ml-0.5">{tab(true, `All events (${current.events.length.toLocaleString("en-IN")})`)}</span>
       </div>
       {rows.length === 0 && (
-        <p className="text-lg">{all ? "No log lines could be read." : "No event scores high enough to count as suspicious. That does not show that nothing happened."}</p>
+        <p className="text-lg">{all ? "No log lines could be read." : "No event is unusual enough to stand out. That does not show that nothing happened."}</p>
       )}
       {rows.length > 0 && (
         <div key={String(all)} tabIndex={0} role="region" aria-label={plural(rows.length, "event")}

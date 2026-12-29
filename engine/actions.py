@@ -15,6 +15,7 @@ class Action:
     ip_by_time_only: bool = False  # address taken from a firewall line that matches in time, nothing else
     verdict: str | None = None     # guessing | attack | review, set by scoring.py
     unusual: list = field(default_factory=list)  # plain words, for actions that need review
+    signs: dict = field(default_factory=dict)    # signs of password guessing that support the verdict, in plain words
     during: list | None = None     # the wave of password guessing this login happened in
 
     @property
@@ -52,24 +53,46 @@ def apart(a, b):
 
 
 def join(events, network_clock_ok):
-    actions, open_actions = [], defaultdict(list)
+    """Closest times first, everywhere: a line never takes the place of one that fits better."""
+    groups = defaultdict(list)
     for e in events:  # already in time order
         kind = kind_of(e)
-        if not kind:
-            continue
-        recent = open_actions[kind, e.user] = [a for a in open_actions[kind, e.user]
-                                               if apart(a.when, e.when) <= c.SAME_ACTION_S]
-        action = next((a for a in recent if e.source not in a.lines), None)
-        if not action:
-            action = Action(kind, e.user, e.when)
-            actions.append(action)
-            recent.append(action)
-        action.lines[e.source] = e
-        if e.source == "auth":
-            action.ip = e.src_ip
+        if kind:
+            groups[kind, e.user].append(e)
+    actions = [a for (kind, user), lines in groups.items() for a in _join_one(kind, user, lines)]
     if network_clock_ok:
         _join_network(actions, [e for e in events if e.source == "network"])
     return sorted(actions, key=lambda a: a.when)
+
+
+def _join_one(kind, user, lines):
+    """Join the login, file and program lines of one user and one kind of action."""
+    actions, by_second = [], defaultdict(list)
+    for e in lines:
+        second = by_second[int(e.when.timestamp())]
+        action = next((a for a in second if e.source not in a.lines), None)
+        if not action:
+            action = Action(kind, user, e.when)
+            actions.append(action)
+            second.append(action)
+        action.lines[e.source] = e
+    # Then lines a second or two apart, but only between actions that miss exactly each other's lines
+    for limit in range(1, c.SAME_ACTION_S + 1):
+        joined, recent = [], []
+        for b in actions:
+            recent = [a for a in recent if apart(a.when, b.when) <= limit]
+            a = next((a for a in recent if apart(a.when, b.when) == limit and not a.lines.keys() & b.lines.keys()), None)
+            if a:
+                a.lines.update(b.lines)
+                continue
+            joined.append(b)
+            if len(b.lines) < 3:
+                recent.append(b)
+        actions = joined
+    for a in actions:
+        if "auth" in a.lines:
+            a.ip = a.lines["auth"].src_ip
+    return actions
 
 
 def _written_order(action, actions):
@@ -94,16 +117,19 @@ def _join_network(actions, network):
             by_client[a.ip, a.lines["auth"].port].append(a)
         else:
             no_auth[int(a.when.timestamp())].append(a)
-    by_second, left = defaultdict(list), []
+    by_second = defaultdict(list)
     for a in actions:
         by_second[int(a.when.timestamp())].append(a)
-    for e in network:
-        match = [a for a in by_client[e.src_ip, e.port]
-                 if "network" not in a.lines and apart(a.when, e.when) <= c.SAME_ACTION_S]
-        if match:
-            min(match, key=lambda a: apart(a.when, e.when)).lines["network"] = e
-        else:
-            left.append(e)
+    left = network
+    for limit in range(c.SAME_ACTION_S + 1):
+        waiting, left = left, []
+        for e in waiting:
+            match = next((a for a in by_client[e.src_ip, e.port]
+                          if "network" not in a.lines and apart(a.when, e.when) == limit), None)
+            if match:
+                match.lines["network"] = e
+            else:
+                left.append(e)
 
     # No auth line means no address to match on. Accept a time match only when every spare firewall line
     # near that moment comes from one address, so the address is not a choice between several

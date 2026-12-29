@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 
-from . import actions, claims, clocks, gaps, scoring
+from . import actions, assess, claims, clocks, gaps, scoring
 from . import config as c
 from .models import iso
 from .parsers import auth, detect, parse_file
@@ -84,8 +84,9 @@ def steps(files, now=None):
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],
+            "assessment": assess.assess(joined, waves, lost),
             "claims": [asdict(x) for x in conclusions],
             # Which lines were joined as one action. Screens may only draw these links
             "actions": [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when),
                          "events": [e.id for e in a.lines.values()], "gaps": gap_ids.get(id(a), []),
-                         "network_by_time_only": a.ip_by_time_only} for n, a in enumerate(joined, 1)]}
+                         "network_by_time_only": a.ip_by_time_only, "verdict": a.verdict} for n, a in enumerate(joined, 1)]}

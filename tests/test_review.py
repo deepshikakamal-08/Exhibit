@@ -111,10 +111,10 @@ NEW_DEVICE = [("login_ok", "staff02"), ("view_marks", "staff02"), ("edit_mark", 
 
 def test_new_device_needs_review_and_is_not_hidden(clean):  # noqa: F811
     result = run(phone(clean, *NEW_DEVICE))
-    assert not any(PHONE in t or "staff02" in t for t in texts(result, "entry", "action", "impact"))
-    first = next(c for c in result["claims"] if c["stage"] == "review")
-    assert "Unusual, needs review" in first["text"] and "staff02" in first["text"] and PHONE in first["text"]
-    assert "new" in first["why"] and first["evidence"]
+    assert result["assessment"]["verdict"] == "review"
+    said = result["assessment"]["reasons"][0]
+    assert "staff02" in said and PHONE in said and "new" in said
+    assert all(c["review"] for c in result["claims"]) and one(result, "staff02 logged in at")["evidence"]
     assert not any(c["attack_ids"] for c in result["claims"])
     assert all(e["score"] < config.SUSPICIOUS for e in result["events"])
 
@@ -123,20 +123,20 @@ def test_new_device_needs_review_and_is_not_hidden(clean):  # noqa: F811
 def test_one_typing_mistake_on_a_new_device_is_not_an_attack(clean, before):  # noqa: F811
     result = run(phone(clean, *before, *NEW_DEVICE))
     assert not any(c["attack_ids"] for c in result["claims"])
-    assert any(c["stage"] == "review" for c in result["claims"])
+    assert result["assessment"]["verdict"] == "review"
 
 
 def test_new_device_with_a_missing_login_line_is_still_only_unusual(clean):  # noqa: F811
     result = run(without(phone(clean, *NEW_DEVICE), "auth.log", -4))
     assert not any(c["attack_ids"] for c in result["claims"])
     login = one(result, "staff02 logged in at")
-    assert (login["stage"], login["status"]) == ("review", "single_source") and login["gaps"]
+    assert (login["review"], login["status"]) == (True, "single_source") and login["gaps"]
 
 
 def test_another_signal_makes_it_an_attack(clean):  # noqa: F811
     result = run(phone(clean, *REAL_CASE))
     assert one(result, "staff07 logged in at")["stage"] == "entry"
-    assert not any(c["stage"] == "review" for c in result["claims"])
+    assert result["assessment"]["verdict"] == "attack" and not any(c["review"] for c in result["claims"])
 
 
 # ---------- 3. mass password guessing, whatever the address ----------

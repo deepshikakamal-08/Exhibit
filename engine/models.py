@@ -65,10 +65,12 @@ class Gap:
 @dataclass
 class Claim:
     id: str
-    stage: str  # entry | action | impact | review (unusual, but nothing supports an attack)
+    stage: str  # entry | action | impact
     text: str
     status: str  # corroborated | single_source | not_proven
     evidence: list
     gaps: list
     attack_ids: list
     why: str = ""  # one line on why it has this status
+    topic: str = ""  # guessing | login | view | edit | download, for the main facts. A screen leads with these
+    review: bool = False  # about unusual activity that nothing marks as an attack

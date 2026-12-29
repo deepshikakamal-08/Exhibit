@@ -2,7 +2,7 @@
 
 export type Source = "auth" | "file" | "process" | "network";
 export type Status = "corroborated" | "single_source" | "not_proven";
-export type Stage = "entry" | "action" | "impact" | "review";
+export type Stage = "entry" | "action" | "impact";
 
 export interface LogEvent {
   id: string; source: Source; host: string | null; user: string | null;
@@ -20,6 +20,8 @@ export interface Gap {
 export interface Claim {
   id: string; stage: Stage; text: string; status: Status;
   evidence: string[]; gaps: string[]; attack_ids: string[]; why: string;
+  topic: string;   // guessing | login | view | edit | download, for the main facts
+  review: boolean; // about unusual activity that nothing marks as an attack
 }
 
 export interface Clock {
@@ -37,6 +39,7 @@ export interface CaseFile {
 export interface Action {
   id: string; kind: string | null; user: string | null; time_utc: string;
   events: string[]; gaps: string[]; network_by_time_only: boolean;
+  verdict: "guessing" | "attack" | "review" | null;
 }
 
 export type StepName = "read" | "clocks" | "gaps" | "claims";
@@ -47,7 +50,10 @@ export interface LiveLog { name: string; source: Source; found: boolean; lines: 
 /** A log that is absent, empty or mostly gone, and what is wrong with it. */
 export interface LostLog { source: Source; state: string }
 
+/** Was it an attack? A judgement, kept apart from the claims. "unknown": a log is lost. */
+export interface Assessment { verdict: "attack" | "review" | "nothing" | "unknown"; reasons: string[]; note: string }
+
 export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
-  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; actions: Action[];
+  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; actions: Action[]; assessment: Assessment;
 }

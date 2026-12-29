@@ -21,7 +21,7 @@ def score(actions, sources):
     history = defaultdict(int)   # user -> earlier actions
     first_seen = {}              # (user, address) -> (first time, earlier actions by the user at that moment)
     failures = defaultdict(list) # address -> failed logins
-    signs = defaultdict(list)    # address -> times it showed a sign of attack
+    signs = defaultdict(list)    # address -> (time, kind, plain words) of each sign of attack
     all_points = []
 
     for a in known:
@@ -48,15 +48,16 @@ def score(actions, sources):
                 failures[a.ip] = recent
                 if len(recent) >= c.MANY_FAILURES:
                     points.append((c.POINTS_MANY_FAILURES, f"{len(recent)} failed logins from {a.ip} in 10 minutes"))
-                    signs[a.ip].append(a.when)
+                    signs[a.ip].append((a.when, "many", f"{a.ip} had {len(recent)} failed logins within 10 minutes."))
             elif a.login_result == "login_ok" and len(recent) >= 2:
                 points.append((c.POINTS_LOGIN_AFTER_FAILURES, f"Login worked after {len(recent)} failures from {a.ip}"))
-                signs[a.ip].append(a.when)
+                signs[a.ip].append((a.when, "after", f"The login as {a.user} worked after {len(recent)} failed logins from {a.ip}."))
             if recent and len({x.user for x in [*recent, a]}) >= 2:
                 points.append((c.POINTS_SEVERAL_USERS, f"{a.ip} tried more than one user name in 10 minutes"))
 
+        # Logged in right after failed guesses, even if every login line is gone
         elif a.ip and sum(0 <= (a.when - f.when).total_seconds() <= c.FAILURE_WINDOW_S for f in failures[a.ip]) >= 2:
-            signs[a.ip].append(a.when)  # logged in right after failed guesses, even if every login line is gone
+            signs[a.ip].append((a.when, "right after", f"{a.user} was active from {a.ip} right after failed logins from there."))
 
         # Rarity
         new = False
@@ -83,7 +84,7 @@ def score(actions, sources):
                       and (a.when - w[-1].when).total_seconds() <= c.FAILURE_WINDOW_S]
             if during and (new or sum(f.ip == a.ip for f in during[0]) >= c.MANY_FAILURES):
                 points.append((c.POINTS_LOGIN_DURING_GUESSING, f"Login worked while {a.user} was being guessed"))
-                signs[a.ip].append(a.when)
+                signs[a.ip].append((a.when, "during", f"{a.user} logged in from {a.ip} while that account was being guessed."))
                 a.during = during[0]
         history[a.user] += not in_wave
         all_points.append((a, points))
@@ -92,8 +93,8 @@ def score(actions, sources):
         total = sum(p for p, _ in points)
         reasons = [f"+{p} {why}" for p, why in points]
         if total >= c.SUSPICIOUS:
-            supported = id(a) in wave_of or any(abs((a.when - t).total_seconds()) <= c.NEW_ADDRESS_S for t in signs.get(a.ip, []))
-            a.verdict = "guessing" if id(a) in wave_of else "attack" if supported else "review"
+            a.signs = {kind: text for t, kind, text in signs.get(a.ip, []) if abs((a.when - t).total_seconds()) <= c.NEW_ADDRESS_S}
+            a.verdict = "guessing" if id(a) in wave_of else "attack" if a.signs else "review"
             if a.verdict == "review":
                 reasons.append(f"Held at {c.SUSPICIOUS - 1}, not {total}: unusual, but nothing else supports an attack")
                 total = c.SUSPICIOUS - 1

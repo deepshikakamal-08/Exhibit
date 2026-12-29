@@ -11,9 +11,9 @@ import { Header } from "../components/Header.tsx";
 import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
-import { claimSelection, LostLogs, Review, Verdict } from "../components/Verdict.tsx";
+import { AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict } from "../components/Verdict.tsx";
 import { getCase, investigate } from "../lib/api.ts";
-import { type EarlierRun, headline } from "../lib/compare.ts";
+import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { numberExhibits } from "../lib/exhibits.ts";
 import { clear, load, save } from "../lib/session.ts";
 import type { Case, Counts } from "../lib/types.ts";
@@ -40,7 +40,7 @@ export default function Page() {
     setPrevious(earlier);
     setJustBefore(before);
     setCurrent(result);
-    const first = headline(result.claims, "entry");
+    const first = headline(onCards(result), "entry");
     setSelected(first ? claimSelection(first) : null);
   }
 
@@ -114,9 +114,10 @@ export default function Page() {
             <div className="mt-6"><Steps compact counts={busy ? counts : finalCounts(current)} /></div>
             <div className={`${busy ? "opacity-50" : ""} ${justBefore ? "" : "still"}`}>
               <LostLogs current={current} />
+              <Assessment current={current} />
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}
                 selected={selected} onOpen={open} />
-              <Review current={current} events={events} exhibits={exhibits} selected={selected} onOpen={open} />
+              <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={open} />
               <EvidenceBoard key={`b-${current.id}`} current={current} before={justBefore} exhibits={exhibits}
                 selection={selected} onOpen={open} />
               <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={open} />

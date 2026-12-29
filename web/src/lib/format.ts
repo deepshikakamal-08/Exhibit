@@ -1,4 +1,4 @@
-import type { Clock, Gap, Source, Stage, Status } from "./types.ts";
+import type { Assessment, Clock, Gap, Source, Stage, Status } from "./types.ts";
 
 export const STATUS_LABEL: Record<Status, string> = {
   corroborated: "Corroborated", single_source: "Single source", not_proven: "Not proven",
@@ -11,9 +11,12 @@ export const ATTACK_NAME: Record<string, string> = {
   T1110: "Brute Force", "T1110.001": "Password Guessing", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
   T1560: "Archive Collected Data", "T1565.001": "Stored Data Manipulation",
 };
-/** The three cards. Claims of the stage "review" have their own section. */
-export const STAGES: { stage: Stage; title: string }[] = [
-  { stage: "entry", title: "How they got in" },
+export const VERDICT_LABEL: Record<Assessment["verdict"], string> = {
+  attack: "Likely attack", review: "Unusual, needs review", nothing: "Nothing unusual found", unknown: "Cannot be judged",
+};
+/** The three cards. Only a likely attack says "got in": nobody else is treated as an intruder. */
+export const stages = (verdict: Assessment["verdict"]): { stage: Stage; title: string }[] => [
+  { stage: "entry", title: verdict === "attack" ? "How they got in" : "How they signed in" },
   { stage: "action", title: "What they did" },
   { stage: "impact", title: "What was affected" },
 ];

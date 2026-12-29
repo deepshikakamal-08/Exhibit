@@ -8,6 +8,7 @@ import { Section } from "./Section.tsx";
 const LANE = 88, TOP = 56, R = 9;
 const LANE_NAME: Record<Source, string> = { auth: "Login", file: "File", process: "Program", network: "Network" };
 const y = (s: Source) => TOP + LANES.indexOf(s) * LANE;
+const WINDOW = { attack: "Attack window", review: "Unusual activity", nothing: "Cited records", unknown: "Cited records" };
 const HEIGHT = TOP + 3 * LANE + 72;
 
 interface Props {
@@ -38,7 +39,6 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
   const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock) : null), [current, box, width, whole, showClock]);
   const changed = useMemo(() => (before && !touched ? newlyMissing(before, current) : new Set<string>()), [before, current, touched]);
 
-  const suspicious = useMemo(() => current.events.some((e) => e.score >= current.suspicious_score), [current]);
   const clock = current.clocks.find((c) => c.source === "network");
   const canShowClock = (clock?.status === "corrected" || clock?.status === "estimated") && clock.clock_fix_s !== 0;
   const tab = (value: boolean, label: string) => (
@@ -48,9 +48,9 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
 
   return (
     <Section title="Evidence board" intro={board && !board.hasAttack
-      ? "No record is suspicious, so every record is shown." : "Each column is one action, seen by up to four logs. Choose any mark to read it."}>
+      ? "No record stands out, so every record is shown." : "Each column is one action, seen by up to four logs. Choose any mark to read it."}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        {board?.hasAttack && <div className="flex">{tab(false, suspicious ? "Attack window" : "Cited records")}<span className="-ml-0.5">{tab(true, "All records")}</span></div>}
+        {board?.hasAttack && <div className="flex">{tab(false, WINDOW[current.assessment.verdict])}<span className="-ml-0.5">{tab(true, "All records")}</span></div>}
         {canShowClock && board?.hasAttack !== false ? (
           <button type="button" role="switch" aria-checked={showClock} onClick={() => { setShowClock(!showClock); setWhole(false); setTouched(true); }}
             className="flex min-h-11 items-center gap-3 text-lg font-bold">
@@ -266,7 +266,7 @@ function Legend({ timeOnly, spread }: { timeOnly: boolean; spread: boolean }) {
   return (
     <div className="mt-3 text-base">
       <ul className="flex flex-wrap gap-x-7 gap-y-1">
-        {item(<circle cx="13" cy="11" r="8" className="fill-ink" />, "Suspicious or cited in a finding")}
+        {item(<circle cx="13" cy="11" r="8" className="fill-ink" />, "Unusual or cited in a finding")}
         {item(<circle cx="13" cy="11" r="3" className="fill-[#8a877e]" />, "Normal record")}
         {item(<path d="M13 0V22" className="stroke-ink" strokeWidth="1.5" />, "Same action")}
         {timeOnly && item(<path d="M13 0V22" className="stroke-ink" strokeWidth="1.5" strokeDasharray="2 5" />, "Matched by time only")}

@@ -32,11 +32,11 @@ export function Gaps({ current, events, onOpen }: Props) {
     <Section title="Missing records" intro="Each missing line was deleted or never logged. The logs alone cannot tell which.">
       {current.gaps.length === 0 && <p className="text-lg">No missing records were noticed. Some deletions leave no trace.</p>}
       {near.length === 0 && other.length > 0 && (
-        <p className="text-lg">None are linked to a finding or a suspicious event. Some deletions leave no trace.</p>
+        <p className="text-lg">None are linked to a finding or an unusual event. Some deletions leave no trace.</p>
       )}
       {near.length > 0 && (
         <>
-          <h3 className="mb-3 text-xl font-bold text-red">Linked to a finding or a suspicious event</h3>
+          <h3 className="mb-3 text-xl font-bold text-red">Linked to a finding or an unusual event</h3>
           {list(near)}
         </>
       )}

@@ -1,9 +1,15 @@
-import type { Case, Gap } from "./types.ts";
+import type { Case, Gap, LogEvent } from "./types.ts";
 
-/** Splits gaps into those linked to a claim or a suspicious event, and all the others. */
+/** Lines of the actions the engine marked as suspicious, or as unusual. */
+export function flaggedEvents(current: Case): LogEvent[] {
+  const ids = new Set(current.actions.filter((a) => a.verdict).flatMap((a) => a.events));
+  return current.events.filter((e) => ids.has(e.id));
+}
+
+/** Splits gaps into those linked to a claim or an unusual event, and all the others. */
 export function splitGaps(current: Case): { linked: Gap[]; other: Gap[] } {
   const inClaims = new Set(current.claims.flatMap((c) => c.gaps));
-  const suspicious = new Set(current.events.filter((e) => e.score >= current.suspicious_score).map((e) => e.id));
-  const isLinked = (g: Gap) => inClaims.has(g.id) || g.evidence.some((id) => suspicious.has(id));
+  const flagged = new Set(flaggedEvents(current).map((e) => e.id));
+  const isLinked = (g: Gap) => inClaims.has(g.id) || g.evidence.some((id) => flagged.has(id));
   return { linked: current.gaps.filter(isLinked), other: current.gaps.filter((g) => !isLinked(g)) };
 }

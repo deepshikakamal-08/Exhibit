@@ -9,13 +9,11 @@ export interface Change { stage: Stage; text: string; from: Status | null; to: S
 /** The same claim can be worded slightly differently between runs: counts, times and sizes change as lines come and go. */
 export function claimKey(c: Claim): string {
   let text = c.text;
-  // A claim can move between "review" and the cards when a sign of attack appears or is lost. It is still the same claim
-  const stage = c.stage !== "review" ? c.stage : / logged in at |^(The|Where the) login by /.test(text) ? "entry" : "action";
-  if (stage !== "entry") {
+  if (c.stage !== "entry") {
     // Merged claims list every time, for example "2 times at 15:52:12 and 15:52:19 IST on 29 Dec 2026"
     text = text.replace(/(,? \d+ times?)?,? at \d\d.*$/, "").replace("changed a mark", "changed marks");
   }
-  return `${stage}|${text
+  return `${c.stage}|${text
     .replace(/\b\d+ (failed login|time|evidence gap)s?\b/g, "# $1")
     .replace(/(# failed login from \S+) for: .*$/, "$1")
     .replace(/^# failed login using .* came from the same address/, "# failed login and a later login came from the same address")}`;
@@ -42,16 +40,20 @@ export function compareRuns(before: EarlierRun, after: EarlierRun): Change[] {
   return changes.sort((a, b) => rank(a) - rank(b));
 }
 
-const HEADLINE: Record<Stage, string[]> = {
-  review: [], entry: ["T1110", "T1078"], action: ["T1565.001", "T1560", "T1213"], impact: ["T1565.001"],
+const LEAD: Record<Stage, string[]> = {
+  entry: ["guessing", "login"], action: ["edit", "download", "view"], impact: ["edit", "download"],
 };
 
 /** The claim shown largest on a card. If the key fact is not supported, the card leads with what is not proven. */
 export function headline(claims: Claim[], stage: Stage): Claim | undefined {
   const own = claims.filter((c) => c.stage === stage);
-  for (const id of HEADLINE[stage]) {
-    const match = own.find((c) => c.attack_ids.includes(id));
+  for (const topic of LEAD[stage]) {
+    const match = own.find((c) => c.topic === topic && c.status !== "not_proven");
     if (match) return match;
   }
   return (stage === "entry" ? own.find((c) => c.status === "not_proven") : undefined) ?? own[0];
 }
+
+/** The cards tell one story. Next to a likely attack, unusual activity by others is shown in its own section. */
+export const onCards = (c: Case): Claim[] =>
+  c.claims.filter((x) => c.assessment.verdict !== "attack" || !x.review);

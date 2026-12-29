@@ -1,4 +1,5 @@
-"""Writes the conclusions: how they got in, what they did, what changed, and what cannot be proven.
+"""Writes the facts: how someone got in, what they did, what changed, and what cannot be proven.
+Whether it was an attack is a separate question, answered in assess.py. The facts read the same either way.
 
 ATT&CK IDs were checked on attack.mitre.org (content v20.2) on 29 December 2026:
 T1110 Brute Force, T1110.001 Password Guessing, T1078 Valid Accounts, T1213 Data from Information Repositories,
@@ -10,6 +11,7 @@ from . import config as c
 from .models import LOG_NAMES, Claim, clock_time, in_words
 
 ALL_LOGS = ("auth", "file", "process", "network")
+NO_IMPACT = "No impact can be shown: no mark change or download is recorded"
 NEAR_LOGIN_S = 3600  # failed logins within an hour belong to the same story
 
 
@@ -48,7 +50,8 @@ def build(actions, gaps, touched, waves, lost, clock_status):
     claims = []
     touched_ids = {gap_id: {id(a) for a in group} for gap_id, group in touched.items()}
 
-    def add(stage, text, group=(), sources=(), attack=(), extra_gaps=(), proven=True, address=False, why=""):
+    def add(stage, text, group=(), sources=(), attack=(), extra_gaps=(), proven=True, address=False, why="",
+            topic="", review=False):
         """Status comes only from how many different logs hold a line that supports this exact claim.
         A claim about several actions is only as strong as the weakest of them.
         address=True: the claim names an address, which only the login log and the firewall can support."""
@@ -73,7 +76,11 @@ def build(actions, gaps, touched, waves, lost, clock_status):
         claims.append(Claim(f"claim-{len(claims) + 1}", stage, text, status,
                             list(dict.fromkeys(e.id for e in evidence)),
                             list(dict.fromkeys([*linked, *extra_gaps])),
-                            list(attack) if status != "not_proven" else [], why))
+                            list(attack) if status != "not_proven" else [], why, topic, review))
+
+    def add_review(stage, text, group=(), sources=(), attack=(), **more):
+        """The same facts, but no attack technique: nothing supports an attack."""
+        add(stage, text, group, sources, review=True, **more)
 
     _lost(add, lost, gaps, clock_status)
     attack = [a for a in actions if a.verdict == "attack"]
@@ -83,23 +90,34 @@ def build(actions, gaps, touched, waves, lost, clock_status):
         _guessing(add, wave, attack)
         near.update(dict.fromkeys(_nearby(wave, gaps, touched, actions)))
     for ip, group in by(attack, lambda a: a.ip).items():
-        where = ip or "an unknown address"
-        _entry(add, ip, where, group, actions, lost)
-        _actions(add, where, group)
-        _impact(add, where, group)
+        _facts(add, ip, group, actions, lost)
         near.update(dict.fromkeys(_nearby(group, gaps, touched, actions)))
+    if attack or waves:
+        _unknowns(add, attack, list(near))
+    # Changes and downloads matter most, so the account with the most of them comes first
+    near_review = {}
+    groups = by(review, lambda a: (a.ip, a.user)).items()
+    for (ip, _), group in sorted(groups, key=lambda g: -sum(a.kind in ("edit", "download") for a in g[1])):
+        _facts(add_review, ip, group, actions, lost)
+        near_review.update(dict.fromkeys(_nearby(group, gaps, touched, actions)))
+    if review:
+        _unknowns(add_review, review, list(near_review))
     if not attack:
         _nothing_found(add, actions, waves, review, lost)
-    _unknowns(add, attack, list(near))
-    for (ip, user), group in by(review, lambda a: (a.ip, a.user)).items():
-        _review(add, ip or "an unknown address", user, group)
     return claims
+
+
+def _facts(add, ip, group, actions, lost):
+    where = ip or "an unknown address"
+    _entry(add, ip, where, group, actions, lost)
+    _actions(add, where, group)
+    _impact(add, where, group)
 
 
 def _lost(add, lost, gaps, clock_status):
     """A log that is gone is said first. It must never look like a clean result."""
     means = {
-        "auth": ("entry", "How anyone got in cannot be judged."),
+        "auth": ("entry", "How anyone signed in cannot be judged."),
         "network": ("entry", "Addresses cannot be checked against a second log."),
         "file": ("action", "Which marks were changed cannot be shown."),
         "process": ("action", "What ran on the server cannot be checked."),
@@ -116,19 +134,23 @@ def _lost(add, lost, gaps, clock_status):
 
 def _nothing_found(add, actions, waves, review, lost):
     """No attack story. Say how little that means, and more so when a log is gone."""
+    only_review = review and not waves  # then the facts about the unusual activity fill the screen
+
     def say(stage, thing, usual):
+        if only_review:
+            return
         if lost:
             logs = in_words([LOG_NAMES[s] for s in lost])
             add(stage, f"The logs that remain do not mark any {thing} as an attack. This is not a clean result, "
                        f"because the {logs} {'is' if len(lost) == 1 else 'are'} missing or incomplete.")
         elif review:
-            add(stage, f"No {thing} shows a clear sign of attack, but some activity is unusual and needs review.")
+            add(stage, f"No {thing} is linked to the password guessing. Some other activity is unusual and needs review.")
         else:
             add(stage, usual)
 
     if "auth" not in lost and not waves:
         say("entry", "login", "No suspicious login stands out in these logs. That does not show that none happened.")
-    if "auth" in lost:
+    if "auth" in lost and not only_review:
         for kind, thing in (("edit", "mark changes"), ("download", "downloads of all marks")):
             group = [a for a in actions if a.kind == kind]
             if group:
@@ -136,7 +158,11 @@ def _nothing_found(add, actions, waves, review, lost):
                               "logs that remain.", group, ALL_LOGS,
                     why="Without the login log, none of them can be called normal or suspicious.")
     say("action", "action", "No suspicious actions stand out in these logs. That does not show that none happened.")
-    add("impact", "No impact can be shown from these logs. Marks values are not logged.")
+    if "auth" in lost and not only_review and any(a.kind in ("edit", "download") for a in actions):
+        add("impact", "Whether any of the recorded mark changes and downloads were harmful. Without the login log they cannot be judged.",
+            proven=False)
+    elif not only_review:
+        add("impact", f"{NO_IMPACT} for any unusual activity.")
 
 
 def _guessing(add, wave, attack):
@@ -145,7 +171,7 @@ def _guessing(add, wave, attack):
     against = in_words(users) if len(users) <= 3 else f"{len(users):,} accounts"
     add("entry", f"Password guessing: {len(wave):,} failed logins against {against} between "
                  f"{clock_time(wave[0].when)} and {clock_time(wave[-1].when)}.", wave, ("auth", "process"), ["T1110"],
-        why="Far more failures in a short time than normal use. A few may be honest typing mistakes.")
+        why="Far more failures in a short time than normal use. A few may be honest typing mistakes.", topic="guessing")
     if addresses:
         source = addresses[0] if len(addresses) == 1 else f"{len(addresses):,} different addresses"
         add("entry", f"These failed logins came from {source}.", wave, ("auth", "network"), address=True)
@@ -157,22 +183,6 @@ def _guessing(add, wave, attack):
             ("auth", "process", "network"), ["T1110"], why="Linked by account and time only. It could be the real user.")
     if not inside:
         add("entry", "Whether any of these guesses worked. No login could be linked to them.", proven=False)
-
-
-def _review(add, where, user, group):
-    """Unusual, but with no sign of attack. Shown in full, with no attack technique attached."""
-    def add_review(stage, text, group=(), sources=(), attack=(), **more):
-        add("review", text, group, sources, **more)
-
-    words = {"login": "login", "view": "page view", "edit": "mark change", "download": "download"}
-    done = in_words([count(len(same), words[kind]) for kind, same in by(group, lambda a: a.kind).items()])
-    reasons = in_words(list(dict.fromkeys(r for a in group for r in a.unusual))) or "several small things add up"
-    add("review", f"Unusual, needs review: {user} was active from {where} ({done}).", group, ("auth", "network"), address=True,
-        why=f"Unusual because {reasons}. Nothing else supports an attack. It may be the real user, for example on a new device.")
-    for a in group:
-        if a.login_result == "login_ok":
-            _login(add_review, a, where)
-    _actions(add_review, where, group)
 
 
 def _nearby(group, gaps, touched, actions):
@@ -217,16 +227,18 @@ def _entry(add, ip, where, group, actions, lost):
         logins = [a for a in actions if a.login_result == "login_ok" and a.ip is None and a.user == active[0].user
                   and 0 <= (active[0].when - a.when).total_seconds() <= NEAR_LOGIN_S][-1:]
     for a in logins:
-        _login(add, a, where, [] if "auth" in lost else ["T1078"])  # without the login log, entry is not judged
+        # Without the login log, entry is not judged: no technique, and the card leads with the lost log
+        _login(add, a, where, *([], "") if "auth" in lost else (["T1078"], "login"))
     if active and not logins:
         unclear = [a for a in actions if a.kind == "login" and a.login_result is None and a.ip == ip
+                   and (ip or a.user == active[0].user)
                    and abs((a.when - first).total_seconds()) <= NEAR_LOGIN_S]
-        add("entry", f"How {where} got into the account is not shown: no successful login line was found.",
+        add("entry", f"How {where} came to use the account is not shown: no successful login line was found.",
             unclear, proven=False)
     add("entry", f"Which person was using {where}. Logs show accounts and addresses, not people.", proven=False)
 
 
-def _login(add, a, where, attack=()):
+def _login(add, a, where, attack=(), topic="login"):
     """That the account logged in, and where from, are two facts with different evidence."""
     # The file log only shows the user list was read, not that the login worked, so it does not count.
     # A firewall line matched by time only cannot support the login either
@@ -235,7 +247,7 @@ def _login(add, a, where, attack=()):
     missing = "" if "auth" in a.lines else "The login log has no line for it. "
     only = "Only the" if missing else "Shown by the"
     add("entry", f"{a.user} logged in {times([a])}.", [a], sources, attack,
-        why=f"{missing}{only} {logs}{' shows that it worked' if missing else ''}.")
+        why=f"{missing}{only} {logs}{' shows that it worked' if missing else ''}.", topic=topic)
 
     if a.ip_by_time_only:
         why = "The login log has no line for it. The firewall saw only this address at that moment, a match by time alone."
@@ -254,11 +266,11 @@ def _login(add, a, where, attack=()):
 def _actions(add, where, group):
     for user, views in by([a for a in group if a.kind == "view"], lambda a: a.user).items():
         add("action", f"{user} opened the marks page {count(len(views), 'time')} from {where}.", views, ALL_LOGS,
-            ["T1213"], address=True)
+            ["T1213"], address=True, topic="view")
     edits = [a for a in group if a.kind == "edit"]
     for user, mine in by(edits, lambda a: a.user).items():
         what = "a mark" if len(mine) == 1 else f"marks{repeat(mine)},"
-        add("action", f"{user} changed {what} {times(mine)}.", mine, ALL_LOGS, ["T1565.001"])
+        add("action", f"{user} changed {what} {times(mine)}.", mine, ALL_LOGS, ["T1565.001"], topic="edit")
     # Only the file log says which mark. The other logs only show that some mark was edited
     for target, same in by(edits, _target).items():
         if target:
@@ -268,7 +280,7 @@ def _actions(add, where, group):
                 why="The file log is the only log that names the mark, and it has no line for this.")
     for user, mine in by([a for a in group if a.kind == "download"], lambda a: a.user).items():
         add("action", f"{user} made a zip of all marks{repeat(mine)} {times(mine)}.", mine,
-            ("auth", "file", "process"), ["T1213", "T1560"])
+            ("auth", "file", "process"), ["T1213", "T1560"], topic="download")
 
 
 def _target(a):
@@ -282,13 +294,15 @@ def _impact(add, where, group):
     edits = [a for a in group if a.kind == "edit"]
     if edits:
         add("impact", f"Stored marks were changed {count(len(edits), 'time')} from {where}.", edits,
-            ("auth", "file", "process"), ["T1565.001"], address=True)
+            ("auth", "file", "process"), ["T1565.001"], address=True, topic="edit")
     downloads = [a for a in group if a.kind == "download"]
     if downloads:
         sizes = in_words([a.lines["network"].object.split(", ")[-1] if "network" in a.lines else "size unknown"
                           for a in downloads])
         add("impact", f"The marks zip was sent to {where}{repeat(downloads)} {times(downloads)} ({sizes}).", downloads,
-            ("auth", "network"), address=True)
+            ("auth", "network"), address=True, topic="download")
+    if not edits and not downloads:
+        add("impact", f"{NO_IMPACT} from {where}.")
 
 
 def _unknowns(add, suspicious, nearby):

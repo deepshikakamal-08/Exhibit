@@ -33,6 +33,13 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 3. Delete your login lines in Notepad (`data\live\auth.log`), save, and investigate again
 4. "Changed since last run" shows what can no longer be proven. It survives a page reload. Press "Start new comparison" before the next judge
 
+## How to read the screen
+- **Assessment**: "Likely attack", "Unusual, needs review", "Nothing unusual found", or "Cannot be judged" when a log is lost, with the reasons.
+  Fixed rules decide it. It is a judgement, not proof.
+- **The three cards**: what happened, each fact with its own proof label. They read the same whatever the assessment is.
+
+![Unusual activity that needs review](docs/screenshots/8-needs-review.png)
+
 ## Engine API
 | Request | What it does |
 |---|---|

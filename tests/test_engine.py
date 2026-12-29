@@ -120,7 +120,7 @@ def test_shapes(attack):
         "id source host user raw_time time_utc clock_fix_s record_no action object src_ip dst_ip port pid ppid "
         "score reasons file line raw".split())
     assert set(result["gaps"][0]) == set("id source kind after_event before_event missing_count note evidence".split())
-    assert set(result["claims"][0]) == set("id stage text status evidence gaps attack_ids why".split())
+    assert set(result["claims"][0]) == set("id stage text status evidence gaps attack_ids why topic review".split())
     assert all("deleted or never logged" in g["note"] for g in result["gaps"])
 
 
@@ -425,7 +425,7 @@ def upload(client, logs):
 
 def test_upload_and_hash_check(client):
     case = upload(client, small()).json()
-    assert set(case) == {"id", "created_utc", "suspicious_score", "lost_logs", "files", "events", "clocks", "gaps", "claims", "actions"}
+    assert set(case) == {"id", "created_utc", "suspicious_score", "lost_logs", "assessment", "files", "events", "clocks", "gaps", "claims", "actions"}
     assert all(f["hash_ok"] for f in client.get(f"/cases/{case['id']}").json()["files"])
     original = config.CASES / case["id"] / "original1.bin"
     with pytest.raises(PermissionError):

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { claimKey, type EarlierRun, headline } from "../lib/compare.ts";
-import { ATTACK_NAME, plural, SOURCE_LABEL, STAGES, STATUS_LABEL } from "../lib/format.ts";
+import { claimKey, type EarlierRun, headline, onCards } from "../lib/compare.ts";
+import { ATTACK_NAME, plural, SOURCE_LABEL, stages, STATUS_LABEL, VERDICT_LABEL } from "../lib/format.ts";
 import type { Case, Claim, LogEvent, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
@@ -30,13 +30,30 @@ export function LostLogs({ current }: { current: Case }) {
   );
 }
 
-/** Unusual activity that nothing else marks as an attack. Kept apart from the three cards, and never hidden. */
-export function Review({ current, ...shared }: Shared & { current: Case }) {
-  const claims = current.claims.filter((c) => c.stage === "review");
-  if (!claims.length) return null;
+/** Was it an attack? Kept apart from the cards below, which only say what happened. */
+export function Assessment({ current }: { current: Case }) {
+  const { verdict, reasons, note } = current.assessment;
   return (
-    <Section title="Unusual, needs review"
-      intro="Not marked as an attack. It may be the real user, for example on a new device. A person should check.">
+    <section aria-label="Assessment" className="mt-8 grid items-start gap-x-10 gap-y-4 border-2 border-ink bg-white p-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div>
+        <h2 className="text-lg text-soft">Assessment</h2>
+        <p className="text-3xl leading-tight font-extrabold 2xl:text-[2.6rem]">{VERDICT_LABEL[verdict]}</p>
+      </div>
+      <div className="text-lg">
+        <ul className="list-disc space-y-1 pl-5">{reasons.map((r) => <li key={r} className="[overflow-wrap:anywhere]">{r}</li>)}</ul>
+        <p className="mt-3 text-soft">{note}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Unusual activity by others in a case that also holds a likely attack. Kept apart, so nobody is mixed up with it. */
+export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) {
+  const claims = current.claims.filter((c) => c.review);
+  if (current.assessment.verdict !== "attack" || !claims.length) return null;
+  return (
+    <Section title="Also unusual, needs review"
+      intro="Not marked as part of the attack. It may be the real user, for example on a new device. A person should check.">
       <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>
@@ -46,14 +63,16 @@ export function Review({ current, ...shared }: Shared & { current: Case }) {
 
 export function Verdict({ current, previous, ...shared }: Props) {
   const before = new Map(previous?.claims.map((c) => [claimKey(c), c.status]));
+  const claims = onCards(current);
   return (
-    <section aria-label="Verdict" className="mt-8 grid items-start gap-6 lg:grid-cols-3">
-      {STAGES.map(({ stage, title }) => {
-        const main = headline(current.claims, stage);
+    <section aria-label="What happened" className="mt-6 grid items-start gap-6 lg:grid-cols-3">
+      {stages(current.assessment.verdict).map(({ stage, title }) => {
+        const main = headline(claims, stage);
         return (
           <Card key={stage} title={title} main={main} {...shared}
-            mainWas={previous ? headline(previous.claims, stage)?.status : undefined}
-            rest={current.claims.filter((c) => c.stage === stage && c !== main)}
+            // The lead can be another claim than before, for example when the login is no longer shown at all
+            mainWas={main && (before.get(claimKey(main)) ?? headline(previous?.claims.filter((c) => c.review === main.review) ?? [], stage)?.status)}
+            rest={claims.filter((c) => c.stage === stage && c !== main)}
             was={(c) => before.get(claimKey(c))} />
         );
       })}

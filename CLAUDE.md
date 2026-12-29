@@ -5,6 +5,9 @@
 - Part B, engine: DONE
 - Part D, fixes from the real phone test: DONE
 - Three failures from an outside review (lost log, new device, mass guessing): FIXED, tests in tests/test_review.py
+- Fast tapping (extra missing records after one deleted line): FIXED, tests in tests/test_fast_taps.py
+- Facts kept apart from the assessment (cards say what happened, a box above says whether it looks like an attack): DONE
+- NEXT, not started: Defence Mode ("Challenge this" on each main finding)
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
@@ -33,14 +36,19 @@
 - Event: id, source (auth|file|process|network), host, user, raw_time, time_utc, clock_fix_s, record_no,
   action, object, src_ip, dst_ip, port, pid, ppid, score, reasons[], file, line, raw
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
-- Claim: id, stage (entry|action|impact|review), text, status (corroborated|single_source|not_proven),
-  evidence[], gaps[], attack_ids[], why
+- Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
+  evidence[], gaps[], attack_ids[], why,
+  topic (guessing|login|view|edit|download, for the main facts), review (true: unusual, but nothing marks it as an attack)
+- Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
 - Marks values are not logged, so any claim about old or new marks is not_proven.
 - A login and the address it came from are two claims, each with its own status.
 - A merged claim is only as strong as its weakest part. Never loosen a rule to improve a result.
 - A lost log (absent, empty, or under half the lines of the busiest log) is always said first. Never call that case clean.
+- What happened and whether it was an attack are separate. A review case shows the same facts and proof labels as an attack,
+  but has no ATT&CK tags and no words like "got in" or "attacker".
+- "No impact can be shown" is said only when no change or download is recorded for the unusual activity.
 - A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
 - Unknown source: return an unknown value, never a guess.
 
@@ -50,6 +58,8 @@
 - `analyse.py` runs: `clocks.py` > `actions.py` (joins lines about the same action) > `scoring.py` > `gaps.py` > `claims.py`
 - `actions.py` `kind_of()` holds the portal's action words. A new source needs its words added there.
 - `guessing.py` finds many failed logins per account or in total, whatever the address. `scoring.py` sets each action's verdict.
+- `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
+- `actions.py` joins lines with the closest times first, so a line never takes the place of one that fits better.
 - `clocks.py` `estimate()` is the weaker clock check by time pattern, used only without enough login pairs. Status "estimated".
 - A claim lists at most the first and last 10 actions as evidence, and says so.
 - `tests/false_alarms.py` measures false alarms and misses on random weeks. Report its numbers, do not tune to them.
@@ -58,13 +68,12 @@
 - ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.
 - Known limits: an action removed from every log with nothing after it, or with both counters renumbered,
   leaves no trace. Both are recorded as tests.
-- Known issue: when actions on one connection are 2 seconds or less apart and a login line is deleted, firewall lines can be
-  given to the wrong action, which reports extra missing records. Cause: first come, first served in `actions.py` `_join_network`.
 - Web screens must show log text as plain text, never as HTML.
 
 ### Web layout (`web/`, Next.js static export, served by the engine from `web/out`)
 - After changing `web/`, run `npm --prefix web run build`. `web/out` is not in git.
 - `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
+- The cards lead by `topic`, never by ATT&CK id. Next to a likely attack, `review` claims get their own section.
 - `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
 - `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.

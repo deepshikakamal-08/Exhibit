@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimKey, compareRuns, headline } from "../src/lib/compare.ts";
-import { clockSentence } from "../src/lib/format.ts";
+import { claimKey, compareRuns, headline, onCards } from "../src/lib/compare.ts";
+import { clockSentence, stages } from "../src/lib/format.ts";
 import { splitGaps } from "../src/lib/gaps.ts";
 import { clear, load, save } from "../src/lib/session.ts";
-import type { Case, Claim, Clock, Gap, Status } from "../src/lib/types.ts";
+import type { Case, Claim, Clock, Gap, Stage, Status } from "../src/lib/types.ts";
 
-const claim = (text: string, status: Status, attack_ids: string[] = []): Claim =>
-  ({ id: text, stage: "entry", text, status, evidence: [], gaps: [], attack_ids, why: "" });
+const claim = (text: string, status: Status, topic = ""): Claim =>
+  ({ id: text, stage: "entry", text, status, evidence: [], gaps: [], attack_ids: [], why: "", topic, review: false });
 const run = (...claims: Claim[]) => ({ claims }) as unknown as Case;
 
 const LOGIN = "staff07 logged in at 30 Dec 2026 13:00:00 IST.";
@@ -31,8 +31,8 @@ test("the same findings give no changes, and counts do not matter", () => {
 });
 
 test("the entry card leads with the login, or with what is not proven", () => {
-  const guess = claim("1 failed login from x for: y.", "corroborated", ["T1110.001"]);
-  assert.equal(headline([guess, claim(LOGIN, "corroborated", ["T1078"])], "entry")?.text, LOGIN);
+  const guess = claim("1 failed login from x for: y.", "corroborated");
+  assert.equal(headline([guess, claim(LOGIN, "corroborated", "login")], "entry")?.text, LOGIN);
   assert.equal(headline([guess, claim("How is not shown.", "not_proven")], "entry")?.text, "How is not shown.");
 });
 
@@ -48,10 +48,10 @@ test("a merged claim is still the same claim when its times change", () => {
   assert.notEqual(claimKey(claim(LOGIN, "corroborated")), claimKey(claim(LOGIN.replace("13:00", "13:05"), "corroborated")));
 });
 
-test("gaps linked to a claim or a suspicious event come first, the rest are kept apart", () => {
+test("gaps linked to a claim or an unusual event come first, the rest are kept apart", () => {
   const gap = (id: string, evidence: string[]) => ({ id, evidence }) as unknown as Gap;
   const { linked, other } = splitGaps({
-    suspicious_score: 40, events: [{ id: "auth-1", score: 50 }, { id: "auth-2", score: 5 }],
+    events: [{ id: "auth-1" }, { id: "auth-2" }], actions: [{ events: ["auth-1"], verdict: "review" }, { events: ["auth-2"], verdict: null }],
     claims: [{ ...claim("x", "not_proven"), gaps: ["g1"] }],
     gaps: [gap("g3", ["auth-2"]), gap("g1", []), gap("g2", ["auth-1"])],
   } as unknown as Case);
@@ -79,10 +79,26 @@ test("the clock sentence uses the measured values", () => {
   assert.equal(clockSentence(clock("not_verified", 0, 2)), "Firewall clock not verified: only 2 matching pairs found");
 });
 
-test("a claim that moves to review is the same claim, not a lost one", () => {
-  const claim = (stage: string, text: string, status = "corroborated") => ({ id: "c", stage, text, status, evidence: [], gaps: [], attack_ids: [], why: "" }) as unknown as Claim;
-  const texts = ["staff07 logged in at 29 Dec 2026 16:40:04 IST.", "staff07 changed a mark at 29 Dec 2026 16:40:08 IST."];
-  const before = { created_utc: "", claims: [claim("entry", texts[0]), claim("action", texts[1])] };
-  const after = { created_utc: "", claims: texts.map((t) => claim("review", t)) };
-  assert.deepEqual(compareRuns(before, after), []);
+test("the same facts under another assessment are not a change", () => {
+  const facts = [claim(LOGIN, "corroborated", "login"), { ...claim("staff07 changed a mark at 29 Dec 2026 16:40:08 IST.", "corroborated", "edit"), stage: "action" as const }];
+  assert.deepEqual(compareRuns(run(...facts), run(...facts.map((c) => ({ ...c, review: true })))), []);
+});
+
+test("in a review case the cards lead with the login, the change and the impact, and a deleted line lowers the login", () => {
+  const review = (stage: Stage, text: string, status: Status, topic = "") => ({ ...claim(text, status, topic), stage, review: true });
+  const facts = (login: Status) => [review("entry", "1 failed login from x for: y.", "corroborated"), review("entry", LOGIN, login, "login"),
+    review("action", "staff07 opened the marks page 1 time from x.", "corroborated", "view"),
+    review("action", "staff07 changed a mark at 30 Dec 2026 13:00:05 IST.", "corroborated", "edit"),
+    review("impact", "Stored marks were changed 1 time from x.", "corroborated", "edit")];
+  const current = { assessment: { verdict: "review" }, claims: facts("single_source") } as unknown as Case;
+  assert.deepEqual(stages("review").map(({ stage }) => headline(onCards(current), stage)?.text),
+    [LOGIN, facts("corroborated")[3].text, facts("corroborated")[4].text]);
+  assert.equal(stages("review")[0].title, "How they signed in");
+  assert.deepEqual(compareRuns(run(...facts("corroborated")), current).map((c) => [c.text, c.from, c.to]), [[LOGIN, "corroborated", "single_source"]]);
+});
+
+test("next to a likely attack, unusual activity by others stays off the cards", () => {
+  const claims = [claim(LOGIN, "corroborated", "login"), { ...claim("staff02 logged in.", "corroborated", "login"), review: true }];
+  const on = (verdict: string) => onCards({ assessment: { verdict }, claims } as unknown as Case).length;
+  assert.deepEqual([on("attack"), on("review")], [1, 2]);
 });
