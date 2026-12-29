@@ -1,0 +1,164 @@
+"""Writes the facts of a Windows event file, with the same three proof labels as the exam portal.
+
+A label counts different logs: the Security log and the Sysmon log of one computer, or logs of two computers.
+Command lines can hold passwords, so a finding names the program only. The full line is in the evidence.
+"""
+from collections import Counter
+
+from .. import config as c
+from ..claims import count, times
+from ..models import Claim, in_words
+from ..parsers.windows import base
+from .links import log_name, seconds
+
+
+def build(stories, waves, actions, gaps, network, short, checked):
+    claims = []
+
+    def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None):
+        """items: one list of lines for each thing the claim says. Rated by the item with the fewest logs behind it."""
+        items = [list(x) for x in items]
+        logs = min((len({(e.host, e.channel.lower()) for e in lines}) for lines in items), default=0)
+        logs = min(logs, most or logs)
+        status = "not_proven" if not proven or not logs else "single_source" if logs == 1 else "corroborated"
+        cited = items if len(items) <= c.MAX_CITED else items[:c.MAX_CITED // 2] + items[-c.MAX_CITED // 2:]
+        if len(cited) < len(items):
+            why = f"{why} Only the first and last {c.MAX_CITED // 2} of {len(items):,} are listed as evidence.".strip()
+        claims.append(Claim(f"claim-{len(claims) + 1}", stage, text, status, list(dict.fromkeys(e.id for x in cited for e in x)),
+                            list(extra_gaps), list(attack) if status != "not_proven" else [], why, topic, review))
+
+    def logs_of(items):
+        """'the Security log and the Sysmon log of WORKSTATION6' for the lines behind a claim."""
+        found = Counter((e.host, log_name(e.channel)) for x in items for e in x)
+        hosts = list(dict.fromkeys(h for h, _ in found))
+        return in_words([f"the {in_words([name for host, name in found if host == h])} of {short[h]}" for h in hosts])
+
+    for wave in waves:
+        _guessing(add, wave, actions, short)
+    for s in stories:
+        _entry(add, s, network, short, logs_of, checked)
+        _work(add, s, short, logs_of)
+        _impact(add, s, actions, short)
+    if stories or waves:
+        near = _nearby(stories, waves, gaps, network)
+        if near:
+            add("impact", f"Whether anyone removed log lines. {count(len(near), 'evidence gap')} in this period, but each line was deleted or "
+                          "never logged, or left out of this file, and the logs cannot tell which.", proven=False, extra_gaps=near)
+    else:
+        add("entry", "No remote login is followed by a program start or a new account. That does not show that nothing happened.", review=False)
+        add("action", "No program was started right after a remote login. That does not show that none was.", review=False)
+        add("impact", "No impact can be shown: no new account is recorded.", review=False)
+    return claims
+
+
+def _guessing(add, wave, actions, short):
+    users, hosts = sorted({a.user or "unknown" for a in wave}), sorted({short[a.host] for a in wave})
+    against = in_words(users) if len(users) <= 3 else f"{len(users):,} accounts"
+    add("entry", f"Password guessing: {len(wave):,} failed logins against {against} on {in_words(hosts)} {times(wave)}.", [a.lines for a in wave],
+        "Far more failures in a short time than normal use.", "guessing", review=False, attack=["T1110"])
+    ips = {a.ip for a in wave if a.ip}
+    worked = [a for a in actions if a.login_result == "login_ok" and a.user in users and a.ip in ips
+              and 0 <= seconds(wave[0], a) and seconds(wave[-1], a) <= c.FAILURE_WINDOW_S]
+    if worked:
+        names = in_words(sorted({a.user for a in worked})[:c.MANY_LISTED])
+        add("entry", f"{count(len(worked), 'login')} from the same address worked during or soon after the guessing, as {names}.", [a.lines for a in worked],
+            "Linked by account, address and time only. It could be the real user.", review=False, attack=["T1110"])
+    else:
+        add("entry", "Whether any of these guesses worked. No login could be linked to them.", proven=False, review=False)
+
+
+def _entry(add, s, network, short, logs_of, checked):
+    host = short[s.host]
+    if not s.logins:
+        add("entry", f"How {s.user or 'the account'} was signed in on {host}. No remote login in this file belongs to it.", proven=False, topic="login")
+        return
+    add("entry", f"{s.user} logged in to {host} over the network {times(s.logins)}.", [a.lines for a in s.logins],
+        f"Only the Security log of {host} records that a login worked.", "login")
+    seen = [[*a.lines, *a.network] for a in s.logins]
+    others = [a.network for a in s.logins if a.network]
+    why = f"The address and port of the login are also in {logs_of(others)}." if others else "Only the login line names the address."
+    if len(others) not in (0, len(s.logins)):
+        why += " Not for every one of these logins."
+    if any(n.host != s.host and not {n.host, s.host} <= checked for n in sum(others, [])):
+        why += " The clocks of these computers could not be compared."
+    add("entry", f"The login came from {s.ip}.", seen, why)
+
+    # The other end of the same connection, recorded by the computer that opened it
+    origin = network.owner(s.ip)
+    opened = [[n for n in a.network if n.host == origin and n.outbound] for a in s.logins]
+    known = [x for x in opened if x]
+    if origin and known:
+        names = {base(n.program).lower(): base(n.program) for x in known for n in x if n.program}  # one log may write it in small letters
+        programs = in_words([names[k] for k in sorted(names)]) or "an unknown program"
+        some = "" if len(known) == len(opened) else f" This is recorded for {len(known)} of {len(opened)} logins."
+        add("entry", f"The connection was opened on {short[origin]}, by {programs}.", known, f"Shown by {logs_of(known)}: same address and port as the login.{some}")
+    else:
+        add("entry", f"Which computer {s.ip} is. No computer in this file recorded the other end of the connection.", proven=False)
+    add("entry", f"Which person was using the account {s.user}. Logs show accounts and addresses, not people.", proven=False)
+
+
+def _names(programs):
+    names = list(dict.fromkeys(base(a.first.program) or "unknown" for a in programs))
+    return in_words(names) if len(names) <= c.MANY_LISTED else f"{', '.join(names[:c.MANY_LISTED])} and {len(names) - c.MANY_LISTED:,} more"
+
+
+def _work(add, s, short, logs_of):
+    host = short[s.host]
+    if s.programs:
+        items = [a.lines for a in s.programs]
+        many = len(s.programs) > 1
+        text = f"{count(len(s.programs), 'program')} {'were' if many else 'was'} started on {host} by {s.user} right after the remote login: {_names(s.programs)}."
+        if s.by_time_only:
+            add("action", text, items, "At least one is linked to the login by account and time only.", "program", most=1)
+        else:
+            add("action", text, items, f"Linked to the login by its session number. Shown by {logs_of(items)}.", "program")
+        files = [e for a in s.programs for e in a.touched]
+        if files:
+            add("action", f"These programs created or opened {count(len({(e.object or '').lower() for e in files}), 'file')}.", [[e] for e in files],
+                "Linked by process number.")
+        add("action", "What these programs did beyond the lines cited here. A program start does not show its result.", proven=False)
+    inside = [a for a in s.accounts if id(a) in s.in_session]
+    if inside:
+        login = s.logins[-1]
+        add("action", f"{s.user} created {_accounts(inside)} in the same login session as the remote login.", [[*a.lines, *login.lines] for a in inside],
+            "Linked by the session number, which only the Security log holds.", most=1)
+    if not s.programs and not inside:
+        add("action", f"{s.user or 'An unknown account'} created {_accounts(s.accounts)} on {host}.", [a.lines for a in s.accounts],
+            f"Only the Security log of {host} records it.")
+
+
+def _accounts(group):
+    names = list(dict.fromkeys(a.first.object or "an unnamed account" for a in group))
+    shown = in_words(names) if len(names) <= 3 else f"{len(names):,} accounts"
+    return f"the account {shown}" if len(names) == 1 else shown if len(names) > 3 else f"the accounts {shown}"
+
+
+def _impact(add, s, actions, short):
+    host = short[s.host]
+    if not s.accounts:
+        add("impact", f"No impact can be shown: no new account is recorded for this activity on {host}.")
+        return
+    names = list(dict.fromkeys(a.first.object or "unnamed" for a in s.accounts))
+    shown = in_words(names) if len(names) <= 3 else f"{len(names):,} in total"
+    add("impact", f"{'A new account was' if len(s.accounts) == 1 else 'New accounts were'} created on {host} by {s.user or 'an unknown account'} "
+                  f"{times(s.accounts)}: {shown}.", [a.lines for a in s.accounts], f"Only the Security log of {host} records it.", "account")
+    used = [a for a in actions if a.login_result == "login_ok" and (a.user or "").lower() in {n.lower() for n in names} and a.when >= s.accounts[0].when]
+    if used:
+        add("impact", f"{count(len(used), 'later login')} used a new account.", [a.lines for a in used], "Linked by account name only.")
+    else:
+        add("impact", "Whether the new account was used, changed or removed later. No login with it is in this file, and changes to accounts are not read.",
+            proven=False)
+
+
+def _nearby(stories, waves, gaps, network):
+    """Gaps in the logs of the computers involved, in the period of the unusual activity."""
+    periods = []
+    for s in stories:
+        group = s.group
+        periods.append(({s.host, network.owner(s.ip) if s.ip else None}, group[0].when, group[-1].when))
+    periods += [({a.host for a in w}, w[0].when, w[-1].when) for w in waves]
+    near = []
+    for g in gaps:
+        if any(g["_host"] in hosts and g["_from"] <= end and g["_to"] >= start for hosts, start, end in periods):
+            near.append(g["id"])
+    return near

@@ -3,10 +3,11 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 
-from . import actions, assess, claims, clocks, coordinator, defence, gaps, instructions, ml, scoring
+from . import actions, assess, claims, clocks, coordinator, defence, gaps, instructions, ml, scoring, windows
 from . import config as c
 from .models import iso
 from .parsers import auth, detect, parse_file
+from .parsers.windows import looks_like
 
 
 class CaseError(ValueError):
@@ -37,6 +38,14 @@ def lost_logs(events, present):
 
 def steps(files, now=None):
     """The analysis, reporting each step with its real count as it finishes. The last item is the result."""
+    if any(looks_like(data) for _, data in files):
+        if len(files) > 1:
+            raise CaseError("A Windows event file is investigated on its own. Upload it alone.")
+        try:
+            yield from windows.steps(*files[0])
+        except ValueError as problem:
+            raise CaseError(str(problem)) from None
+        return
     now = now or datetime.now(timezone.utc)
     chosen = [(name, data, detect(name, data, now)) for name, data in files]
     used = [p.SOURCE for _, _, p in chosen if p]

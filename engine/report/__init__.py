@@ -52,6 +52,8 @@ def write(case):
     rejected, texts, asked = [], {}, 0
     model, offline = None, ""
     try:
+        if case.get("kind") == "windows":
+            raise gemini.NoAnswer("Findings from Windows event files are never sent to the AI, because the name replacement was built for exam portal logs.")
         gemini.settings()  # without a key there is nothing to prepare
         tokens = Tokens(case)
         hidden, data = payload(items[:c.AI_ITEMS], tokens)

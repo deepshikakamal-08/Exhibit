@@ -11,6 +11,20 @@ from . import config as c
 from .analyse import CaseError, steps
 from .models import iso
 from .parsers import PARSERS, split_lines
+from .parsers.windows import looks_like
+
+
+def size_limit(data):
+    """Only a file that starts with Windows events may be larger. data: the file or its start."""
+    return c.WINDOWS_FILE_BYTES if looks_like(data) else c.MAX_FILE_BYTES
+
+
+def read_upload(file):
+    """Reads one byte more than allowed at most, so a file that is too large is noticed without reading it all."""
+    data = file.read(c.MAX_FILE_BYTES + 1)
+    if len(data) > c.MAX_FILE_BYTES and size_limit(data) > c.MAX_FILE_BYTES:
+        data += file.read(c.WINDOWS_FILE_BYTES + 1 - len(data))
+    return data
 
 
 def create(files):
@@ -27,8 +41,9 @@ def create_steps(files):
     files = [(re.split(r"[\\/]", name)[-1][:100] or f"file{i}", data) for i, (name, data) in enumerate(files, 1)]
     if len({name for name, _ in files}) != len(files):
         raise CaseError("Two files have the same name.")
-    if any(len(data) > c.MAX_FILE_BYTES for _, data in files):
-        raise CaseError("A file is larger than 20 MB.")
+    for _, data in files:
+        if len(data) > size_limit(data):
+            raise CaseError(f"A file is larger than {size_limit(data) // 1024 ** 2} MB.")
     hashes = [hashlib.sha256(data).hexdigest() for _, data in files]
     now = datetime.now(timezone.utc)
     for step, value in steps(files, now):

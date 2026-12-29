@@ -13,6 +13,18 @@ MAX_FILES = 4
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_LINE_CHARS = 10_000
 
+# Windows event files only (engine/windows). One file holds many logs, so it may be larger. All other files keep the limits above
+WINDOWS_FILE_BYTES = 64 * 1024 * 1024
+WINDOWS_LINES = 200_000
+WINDOWS_LINE_CHARS = 200_000
+WINDOWS_PEEK = 1024 * 1024   # the start of a file, enough to recognise the format
+WINDOWS_RAW_CHARS = 400      # lines that no finding cites are sent to the screen cut to this length
+RIGHT_AFTER_S = 60           # a program started this soon after a remote login, in that login's own session
+SAME_USER_S = 10             # the same without a session number: linked by account and time only
+MANY_SKIPS = 50              # a log with more skips in its numbers than this gets one gap for all of them
+POINTS_REMOTE_PROGRAM = 25
+POINTS_NEW_ACCOUNT = 35
+
 LOCAL_ZONE = timezone(timedelta(hours=5, minutes=30))  # auth.log has no zone, we assume IST
 
 # Clock check

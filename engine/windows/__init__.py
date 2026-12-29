@@ -1,0 +1,208 @@
+"""Investigates one Windows event file: many logs, several computers. The exam portal's analysis is not touched by this.
+
+  parsers/windows.py  lines to events, and a count of every kind that is not read
+  links.py            clocks of the computers, and lines that belong together
+  rules.py            two general rules, and the password guessing rule of the exam portal
+  findings.py         the facts with their proof labels
+The result has the same shape as an exam portal case, plus "kind": "windows".
+"""
+from collections import Counter, defaultdict
+from dataclasses import asdict
+from datetime import timedelta
+
+from .. import config as c
+from .. import instructions
+from ..claims import count
+from ..models import iso
+from ..parsers import windows as parser
+from . import findings, links, rules
+
+CAUSE = "The missing data was deleted, never logged, or left out of this file. The logs alone cannot tell which."
+
+
+def steps(name, data):
+    events, lines, report, zones = parser.parse(name, data)
+    yield "read", len(lines) + len(report["bad_lines"]) + report["copies"]
+    lines_by_host = Counter(x.host for x in lines)
+    short = short_names(lines_by_host)
+    clocks, checked = links.correct_clocks(events, lines_by_host, short) if lines else ([], set())
+    yield "clocks", sum(x["pairs"] or 0 for x in clocks)
+
+    fixes = {h: next((x["clock_fix_s"] for x in clocks if x["host"] == short[h]), 0) for h in lines_by_host}
+    gaps, beside = number_gaps(name, lines, zones, fixes, {e.line: e for e in events}, short)
+    events += beside
+    events.sort(key=lambda e: (e.when, e.line))
+    yield "gaps", len(gaps)
+
+    actions, network = links.build(events, checked)
+    stories, waves = rules.find(actions, network)
+    claims = findings.build(stories, waves, actions, gaps, network, short, checked)
+    # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
+    ai_text = instructions.find([_words(e) for e in events], [(name, b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
+    yield "claims", len(claims)
+
+    raw_wanted = {i for x in claims for i in x.evidence} | {i for g in gaps for i in (g["after_event"], g["before_event"])}
+    raw_wanted |= {e.id for a in actions if a.verdict for e in a.lines}
+    span = max(e.when for e in events) - min(e.when for e in events) if events else timedelta(0)
+    yield "result", {
+        "kind": "windows",
+        "files": [report],
+        "suspicious_score": c.SUSPICIOUS,
+        "lost_logs": [],
+        "clocks": clocks,
+        "events": [_shown(e, short, e.id in raw_wanted) for e in events],
+        "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
+        "assessment": assess(stories, waves, events, report, ai_text, short),
+        "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
+                                                    "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
+               "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
+        "claims": [asdict(x) for x in claims],
+        "challenges": [],
+        "actions": show_actions(actions, network, gaps, short),
+        "limitations": limitations(report, zones, clocks, short)}
+
+
+def short_names(hosts):
+    """'WORKSTATION5' for 'WORKSTATION5.theshire.local', unless two computers would then look the same."""
+    first = Counter(h.partition(".")[0].lower() for h in hosts)
+    return {h: h.partition(".")[0] if first[h.partition(".")[0].lower()] == 1 else h for h in hosts}
+
+
+def _length(span):
+    minutes = round(span.total_seconds() / 60)
+    return "about 1 minute" if minutes <= 1 else f"about {minutes} minutes" if minutes < 120 else f"about {round(minutes / 60)} hours"
+
+
+def _words(e):
+    """The event with only the parts a person can write."""
+    return parser.WindowsEvent(id=e.id, source=e.source, raw_time="", when=e.when, file=e.file, line=e.line, raw="", user=e.user,
+                               object=e.object, host=e.host, channel=e.channel)
+
+
+def _shown(e, short, whole):
+    d = e.report()
+    d["log"] = f"{links.log_name(e.channel)}, {short[e.host]}"
+    if not whole and len(e.raw) > c.WINDOWS_RAW_CHARS:
+        d["raw"] = f"{e.raw[:c.WINDOWS_RAW_CHARS]}... (cut here for the screen, the whole line is line {e.line} of the stored file)"
+    return d
+
+
+# ---------- gaps ----------
+
+def number_gaps(name, lines, zones, fixes, events, short):
+    """Skipped record numbers. Every computer and every log on it counts on its own.
+    The collector mixes the logs and does not keep the order, so lines are put in order of their numbers first."""
+    logs = defaultdict(list)
+    for x in lines:
+        if x.record_no is not None:
+            logs[x.host, x.channel].append(x)
+    gaps, beside = [], {}
+
+    def when(x):
+        return parser.when_of(x, zones.get(x.host.lower(), (0, ""))[0]) + timedelta(seconds=fixes[x.host])
+
+    def event_id(x):
+        if x.number not in events and x.number not in beside:
+            e = beside[x.number] = parser.bare_event(name, x, zones.get(x.host.lower(), (0, ""))[0])
+            e.when, e.clock_fix_s = when(x), fixes[x.host]
+        return f"win-{x.number}"
+
+    for (host, channel), rows in sorted(logs.items()):
+        rows.sort(key=lambda x: x.record_no)
+        skips = [(a, b) for a, b in zip(rows, rows[1:]) if b.record_no - a.record_no > 1]
+        log = f"{links.log_name(channel)}, {short[host]}"
+        if len(skips) > c.MANY_SKIPS:
+            missing = sum(b.record_no - a.record_no - 1 for a, b in skips)
+            first, last = skips[0][0], skips[-1][1]
+            gaps.append({"note": f"Numbers skip in {len(skips):,} places between {first.record_no} and {last.record_no}, {missing:,} numbers in all. {CAUSE}",
+                         "after_event": None, "before_event": None, "missing_count": missing, "log": log, "_host": host, "_from": when(first), "_to": when(last)})
+            continue
+        for a, b in skips:
+            gaps.append({"note": f"Numbers jump from {a.record_no} to {b.record_no}. {CAUSE}", "after_event": event_id(a), "before_event": event_id(b),
+                         "missing_count": b.record_no - a.record_no - 1, "log": log, "_host": host, "_from": when(a), "_to": when(b)})
+    for number, g in enumerate(gaps, 1):
+        source = events[int(g["after_event"][4:])].source if g["after_event"] and int(g["after_event"][4:]) in events else "other"
+        g.update(id=f"gap-{number}", source=source, kind="record_number", evidence=[])
+    return gaps, list(beside.values())
+
+
+# ---------- assessment and what the screens need ----------
+
+def assess(stories, waves, events, report, ai_text, short):
+    """The same verdicts as for the exam portal. Only password guessing can make it "attack"."""
+    reasons = []
+    for wave in waves:
+        users = {a.user for a in wave}
+        reasons.append(f"{len(wave):,} failed logins against {count(len(users), 'account')} came close together.")
+    for s in stories:
+        where = f"on {short[s.host]}"
+        if s.programs:
+            text = f"{count(len(s.programs), 'program')} started {where} right after a remote login by {s.user} from {s.ip}."
+            reasons.append(text)
+        if s.accounts:
+            reasons.append(f"{count(len(s.accounts), 'new account')} {'was' if len(s.accounts) == 1 else 'were'} created {where} by {s.user or 'an unknown account'}.")
+    logins = [e for e in events if e.action == "login_ok"]
+    if waves:
+        verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program that repeats an old password can look the same."
+    elif stories:
+        verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
+        if not any(e.action == "login_failed" for e in events):
+            reasons.append("There is no failed login in this file, so no sign of password guessing.")
+    elif not logins:
+        verdict, note = "unknown", "Without login lines, programs and accounts cannot be linked to a remote login. This is not a clean result."
+        reasons.append("This file holds no login that worked, so the main rule had nothing to check.")
+    else:
+        verdict, note = "nothing", "This does not show that nothing happened. Only two rules look at these logs."
+        reasons.append("No remote login is followed by a program start, and no new account was created.")
+    if ai_text:
+        verdict = "review" if verdict == "nothing" else verdict
+        reasons.append("Some log text looks like an instruction to an AI.")
+    reasons.append(f"{report['events']:,} lines were read and judged. The other {report['other_events']:,} are of kinds Exhibit A does not read. They were only counted.")
+    return {"verdict": verdict, "reasons": reasons, "note": note}
+
+
+def show_actions(actions, network, gaps, short):
+    """The joined lines, for the board and the timeline. A connection line is listed once, with an unusual login first."""
+    beside = defaultdict(list)
+    for g in gaps:
+        for i in (g["after_event"], g["before_event"]):
+            beside[i].append(g["id"])
+    text = {"login_ok": "{user} logged in to {host}", "login_failed": "Failed login as {user} on {host}", "program": "{user} started {program} on {host}",
+            "account": "{user} created the account {object} on {host}"}
+    used, rows = set(), []
+    for a in sorted(actions, key=lambda a: a.verdict is None):
+        extra = [e for e in a.network if e.id not in used]
+        used.update(e.id for e in extra)
+        what = text[a.login_result or a.kind].format(user=a.user or "Somebody", host=short[a.host], program=parser.base(a.first.program) or "a program",
+                                                     object=a.first.object or "unknown")
+        rows.append((a, [*a.lines, *extra], what))
+    for same in network.by_ends.values():
+        left = [e for e in same if e.id not in used]
+        if len(left) > 1:
+            rows.append((links.Action("connection", left[0].host, None, left[0].when, left), left, f"Connection {left[0].object}"))
+    rows.sort(key=lambda r: (r[0].when, r[0].first.line))
+    return [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when), "result": a.login_result, "events": [e.id for e in lines],
+             "gaps": [], "network_by_time_only": False, "verdict": a.verdict, "text": what} for n, (a, lines, what) in enumerate(rows, 1)]
+
+
+def limitations(report, zones, clocks, short):
+    found = links.zone_note({h: z for h, z in zones.items()}, {h.lower(): s for h, s in short.items()})
+    found += [f"Clock of {x['note']}" for x in clocks]
+    kinds = report["other_kinds"]
+    if kinds:
+        found.append(f"{report['other_events']:,} lines of {len(kinds)} other kinds were counted but not read. A trace in them is missed.")
+    if report["copies"]:
+        found.append(f"{count(report['copies'], 'line')} repeated a record that was already read.")
+    if report["bad_lines"]:
+        found.append(f"{count(len(report['bad_lines']), 'line')} could not be read.")
+    return found + [
+        "Only two rules look at these logs: a program started right after a remote login, and a new account. Programs started by Windows itself for a remote user, "
+        "such as a service, are missed.",
+        "The Security log and the Sysmon log of one computer count as two logs, but whoever controls that computer controls both.",
+        "Not every computer logs every kind of event, so a line missing from one log is not reported as a gap. Only skipped record numbers are.",
+        "Command lines can hold passwords. They are shown in the evidence only, not in this report.",
+        "Logs show accounts and addresses, not people.",
+        "A missing record was deleted, never logged, or left out of this file. The logs cannot tell which.",
+        "The hashes show that the file did not change after Exhibit A received it. They cannot show whether it was changed earlier.",
+        "The assessment comes from fixed rules with limits chosen by the team. It is not proof.",
+    ]

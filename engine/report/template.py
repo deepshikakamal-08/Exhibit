@@ -10,7 +10,8 @@ from itertools import groupby
 from .. import instructions
 from ..models import LOG_NAMES, clock_time, in_words
 
-LEAD = {"entry": ("guessing", "login"), "action": ("edit", "download", "view"), "impact": ("edit", "download")}  # as on the cards
+LEAD = {"entry": ("guessing", "login"), "action": ("edit", "download", "view", "program"),
+        "impact": ("edit", "download", "account")}  # as on the cards
 SAME_IN_A_ROW = 4   # this many equal actions in a row become one line of the timeline
 MAX_TIMELINE = 60
 MOST_UNUSUAL = 4    # unusual amounts and hours in the summary. All of them are in the findings
@@ -85,6 +86,9 @@ def timeline(case):
     """Every unusual action, and the failed logins behind a finding, in order of time. Always written by rules, because one wrong time would spoil it."""
     when = lambda a: clock_time(datetime.fromisoformat(a["time_utc"]))  # noqa: E731
     rows = []
+    if case.get("kind") == "windows":
+        rows = [{"time": when(a), "text": f"{a['text']}.", "evidence": a["events"], "missing": len(a["gaps"])} for a in case["actions"] if a["verdict"]]
+        return _shorten(rows)
     cited = {i for x in case["claims"] if x["stage"] == "entry" for i in x["evidence"]}
     flagged = [a for a in case["actions"] if a["verdict"] or a["result"] == "login_failed" and cited & set(a["events"])]
     for (kind, result, user), run in groupby(flagged, lambda a: (a["kind"], a["result"], None if a["verdict"] == "guessing" else a["user"])):
@@ -98,6 +102,10 @@ def timeline(case):
                 text += f", {len(part):,} times, the last at {when(part[-1])}"
             rows.append({"time": when(part[0]), "text": f"{text}.", "evidence": [i for a in (part if len(part) < 9 else [part[0], part[-1]]) for i in a["events"]],
                          "missing": len({g for a in part for g in a["gaps"]})})
+    return _shorten(rows)
+
+
+def _shorten(rows):
     if len(rows) > MAX_TIMELINE:
         cut = len(rows) - MAX_TIMELINE
         rows = [*rows[:MAX_TIMELINE], {"time": "", "text": f"{count(cut, 'later line')} of this timeline not listed here.",
@@ -106,6 +114,8 @@ def timeline(case):
 
 
 def limitations(case):
+    if case.get("kind") == "windows":
+        return [case["ml"]["text"], *case["limitations"]]
     found = [f"The {LOG_NAMES[x['source']]} {x['state']}." for x in case["lost_logs"]]
     found += [f"Clock of the {LOG_NAMES[x['source']]}: {x['note']}" for x in case["clocks"]]
     unread = Counter({f["name"]: len(f["bad_lines"]) for f in case["files"] if f["bad_lines"]})

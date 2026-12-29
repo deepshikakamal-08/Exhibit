@@ -2,6 +2,7 @@
 
 To add a format: write a module with SOURCE, FILENAME and parse_line(line, latest), then add it to PARSERS.
 parse_line returns a dict of Event fields, or None for a header line, or raises ValueError for a bad line.
+windows.py is not in PARSERS: one Windows event file holds many logs, see there.
 """
 from ..config import MAX_LINE_CHARS
 from ..models import Event
@@ -10,7 +11,7 @@ from . import auth, file_audit, firewall, process
 PARSERS = [auth, file_audit, process, firewall]
 
 
-def split_lines(data):
+def split_lines(data, most=MAX_LINE_CHARS):
     """Bytes to (number, text, error). Handles files saved by Notepad: BOM, CRLF and UTF-16."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         data = data.decode("utf-16", "replace").encode("utf-8")
@@ -24,7 +25,7 @@ def split_lines(data):
             text, error = piece.decode("utf-8"), None
         except UnicodeDecodeError:
             text, error = piece.decode("utf-8", "backslashreplace"), "not valid UTF-8 text"
-        if len(text) > MAX_LINE_CHARS:
+        if len(text) > most:
             text, error = text[:200] + "...", "line is too long"
         yield number, text, error
 

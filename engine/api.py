@@ -31,7 +31,7 @@ def answer(get_files, stream):
 
 @app.post("/cases")
 def upload(files: list[UploadFile], stream: bool = False):
-    return answer(lambda: [(f.filename or "", f.file.read(c.MAX_FILE_BYTES + 1)) for f in files[:c.MAX_FILES + 1]], stream)
+    return answer(lambda: [(f.filename or "", cases.read_upload(f.file)) for f in files[:c.MAX_FILES + 1]], stream)
 
 
 @app.post("/cases/live")
