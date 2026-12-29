@@ -15,6 +15,8 @@
 - Hybrid scoring (rules decide, ML adds "Rules and ML agree" or a quiet "Worth a look" note): DONE, merged to main,
   tests in tests/test_hybrid.py. Measured on weeks 200 to 209 in docs/ML_RESULTS.md: misuse found 107 to 135 of 150,
   false alarms 88 to 90 of 200. ML adds about 0.8 s to an investigation
+- Windows event files (public dataset, several computers): DONE, tests in tests/test_windows.py, results in docs/PUBLIC_DATA.md. The final file was
+  run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. Do not fix that by looking at the final file
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -81,6 +83,9 @@
 - `tests/ml_limit.py` sets ML_LIMIT on normal weeks 2000 to 2099 only. `tests/ml_results.py` measures weeks 200 to 209. Never tune on those.
 - Without scikit-learn, or with too little history, the case says "Rules only" and everything else stays the same.
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
+- `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
+  `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
+  Only guessing makes it "attack". No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
 - `instructions.py` finds log text aimed at an AI, by patterns. Clever wording can get past it. The report does not rely on it.

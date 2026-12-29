@@ -57,6 +57,14 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ![A report worded by Gemini](docs/screenshots/10-report.png)
 
+## Windows event files
+"Upload logs" also takes one Windows event file (JSON, one event per line, up to 64 MB) with the logs of several computers.
+Two general rules look at it: a program started right after a remote login, and a new account. ML and the AI wording are off for these files.
+We tried it on two public files from [OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) (MIT). What it found and missed is in
+[docs/PUBLIC_DATA.md](docs/PUBLIC_DATA.md).
+
+![A public Windows event file](docs/screenshots/13-windows.png)
+
 ## The AI report
 The engine decides every fact. Gemini may only reword finished sentences:
 1. The whole report is first written from a template, without AI.
@@ -73,7 +81,7 @@ On the free tier Google may use requests to improve its products, which is one m
 ## Engine API
 | Request | What it does |
 |---|---|
-| `POST /cases` | analyse up to 4 uploaded logs |
+| `POST /cases` | analyse up to 4 uploaded logs, or one Windows event file |
 | `POST /cases/live` | analyse a copy of the portal's current logs |
 | `POST /cases/live?stream=true` | the same, sending each finished step and its count first |
 | `GET /live` | line count and last event of each live log |
