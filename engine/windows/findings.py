@@ -4,6 +4,7 @@ A label counts different logs: the Security log and the Sysmon log of one comput
 Command lines can hold passwords, so a finding names the program only. The full line is in the evidence.
 """
 from collections import Counter
+from dataclasses import dataclass, field
 
 from .. import config as c
 from ..claims import count
@@ -14,15 +15,21 @@ from .links import log_name, seconds
 from .patterns import account
 
 
+@dataclass
+class RuleClaim(Claim):
+    """A finding that comes from a Sigma rule, with what the rule's author says. The exam portal has no such claims."""
+    rule: dict = field(default_factory=dict)
+
+
 def times(group):
     """One time per second, because many lines here share one."""
     return all_times(list({a.when.replace(microsecond=0): a for a in group}.values()))
 
 
-def build(stories, waves, patterns, actions, gaps, network, short, checked):
+def build(stories, waves, patterns, matches, actions, gaps, network, short, checked):
     claims = []
 
-    def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None):
+    def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None, rule=None):
         """items: one list of lines for each thing the claim says. Rated by the item with the fewest logs behind it."""
         items = [list(x) for x in items]
         logs = min((len({(e.host, e.channel.lower()) for e in lines}) for lines in items), default=0)
@@ -31,8 +38,9 @@ def build(stories, waves, patterns, actions, gaps, network, short, checked):
         cited = items if len(items) <= c.MAX_CITED else items[:c.MAX_CITED // 2] + items[-c.MAX_CITED // 2:]
         if len(cited) < len(items):
             why = f"{why} Only the first and last {c.MAX_CITED // 2} of {len(items):,} are listed as evidence.".strip()
-        claims.append(Claim(f"claim-{len(claims) + 1}", stage, text, status, list(dict.fromkeys(e.id for x in cited for e in x)),
-                            list(extra_gaps), list(attack) if status != "not_proven" else [], why, topic, review))
+        claims.append((RuleClaim if rule else Claim)(
+            f"claim-{len(claims) + 1}", stage, text, status, list(dict.fromkeys(e.id for x in cited for e in x)),
+            list(extra_gaps), list(attack) if status != "not_proven" else [], why, topic, review, **({"rule": rule} if rule else {})))
 
     def logs_of(items):
         """'the Security log and the Sysmon log of WORKSTATION6' for the lines behind a claim."""
@@ -48,8 +56,8 @@ def build(stories, waves, patterns, actions, gaps, network, short, checked):
         _entry(add, s, network, short, logs_of, checked)
         _work(add, s, short, logs_of)
         _impact(add, s, actions, short)
+    near = _nearby(stories, [*waves, *(p.group for p in patterns), *([e for x in m.items for e in x] for m in matches)], gaps, network)
     if stories or waves or patterns:
-        near = _nearby(stories, [*waves, *(p.group for p in patterns)], gaps, network)
         if near:
             add("impact", f"Whether anyone removed log lines. {count(len(near), 'evidence gap')} in this period, but each line was deleted or "
                           "never logged, or left out of this file, and the logs cannot tell which.", proven=False, extra_gaps=near)
@@ -57,7 +65,28 @@ def build(stories, waves, patterns, actions, gaps, network, short, checked):
         add("entry", "No remote login is followed by a program start or a new account. That does not show that nothing happened.", review=False)
         add("action", "No program was started right after a remote login. That does not show that none was.", review=False)
         add("impact", "No impact can be shown: no new account is recorded.", review=False)
+    for m in matches:
+        _match(add, m, short, logs_of)
     return claims
+
+
+def _match(add, m, short, logs_of):
+    """One Sigma rule on one computer by one account. The rule's title is quoted, and says nothing about what really happened."""
+    n = len(m.items)
+    what = count(n, "program start" if m.starts == n else "line")
+    why = ["A rule match is a lead, not proof."]
+    if m.programs:
+        why.append(f"Linked by process number to {_names(list(m.programs.values()))}.")
+    for logins, how in ((m.logins, "session number"), (m.guessed, "account and time only")):
+        if logins:
+            why.append(f"Linked by {how} to {count(len(logins), 'login')} as {_names_of(a.user or 'unknown' for a in logins.values())} "
+                       f"from {_names_of(a.ip or 'an address that was not logged' for a in logins.values())}.")
+    if not m.logins and not m.guessed:
+        why.append("No login in this file could be linked to it.")
+    r = m.rule
+    add("action", f'The Sigma rule "{r.title}" matches {what} on {short[m.host]}{f" by {m.user}" if m.user else ""} {times([x[0] for x in m.items])}.', m.items,
+        " ".join(why), "sigma", rule={"title": r.title, "id": r.id, "author": r.author, "level": r.level, "link": r.link, "attack_ids": r.attack_ids,
+                                      "innocent": r.innocent})
 
 
 def _guessing(add, wave, actions, short):

@@ -26,7 +26,7 @@ def log_name(channel):
 @dataclass
 class Action:
     """The lines about one login, program start, new account or connection."""
-    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share
+    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share | rule
     host: str
     user: str | None
     when: object
@@ -36,6 +36,7 @@ class Action:
     verdict: str | None = None                     # attack | review | guessing
     login_result: str | None = None
     source: str | None = None                      # the computer it came from, or its address
+    title: str = ""                                # of the Sigma rule, for a line that only a rule reads
 
     @property
     def first(self):

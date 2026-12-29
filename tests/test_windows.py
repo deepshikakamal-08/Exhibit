@@ -211,7 +211,7 @@ def test_other_kinds_are_counted_and_never_lost():
     f = run(data)["files"][0]
     assert f["lines"] == f["events"] + f["other_events"] + len(f["bad_lines"]) + f["blank_lines"] + f["copies"]
     assert (f["other_events"], len(f["bad_lines"]), f["blank_lines"], f["copies"]) == (9, 1, 1, 1)
-    assert {"log": "Security", "event_id": 5447, "count": 7} in f["other_kinds"]
+    assert {"log": "Security", "event_id": 5447, "count": 7, "checked": True} in f["other_kinds"]
 
 
 def test_file_lines_belong_to_the_program_by_process_number():

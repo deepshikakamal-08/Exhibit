@@ -1,7 +1,8 @@
 """Windows event files: one JSON object per line, as written by common collectors (NXLog and others).
 
 One file holds many logs from several computers, so this parser is not in PARSERS and such a file is investigated
-on its own (engine/windows). Thirteen kinds of event are read. Every other line is counted by kind, never dropped silently.
+on its own (engine/windows). Thirteen kinds of event are read. Every line is also shown to `check`, which knows the Sigma rules,
+and a line of another kind that matches one becomes an event too. Every other line is counted by kind, never dropped silently.
 """
 import ipaddress
 import json
@@ -16,7 +17,7 @@ from ..models import Event
 from . import split_lines
 
 SOURCE = "windows"
-SECURITY, SYSMON = "security", "microsoft-windows-sysmon/operational"
+SECURITY, SYSMON, POWERSHELL = "security", "microsoft-windows-sysmon/operational", "microsoft-windows-powershell/operational"
 READ = {(SECURITY, 4624): ("auth", "login_ok"), (SECURITY, 4625): ("auth", "login_failed"),
         (SECURITY, 4720): ("auth", "account_created"),
         (SECURITY, 4776): ("auth", "password_check"), (SECURITY, 4769): ("auth", "ticket"),
@@ -24,6 +25,15 @@ READ = {(SECURITY, 4624): ("auth", "login_ok"), (SECURITY, 4625): ("auth", "logi
         (SECURITY, 4688): ("process", "run"), (SYSMON, 1): ("process", "run"),
         (SECURITY, 5156): ("network", "connection"), (SYSMON, 3): ("network", "connection"),
         (SECURITY, 4663): ("file", "access"), (SYSMON, 11): ("file", "create")}
+# Kinds that only the Sigma rules read: (where it is shown, what it is called, the field that says what it is about)
+RULE_KINDS = {(SYSMON, 2): ("file", "file_time_changed", "TargetFilename"), (SYSMON, 6): ("process", "driver_loaded", "ImageLoaded"),
+              (SYSMON, 7): ("process", "library_loaded", "ImageLoaded"), (SYSMON, 8): ("process", "thread_in_other_program", "TargetImage"),
+              (SYSMON, 10): ("process", "program_opened", "TargetImage"), (SYSMON, 12): ("process", "registry_key", "TargetObject"),
+              (SYSMON, 13): ("process", "registry_value", "TargetObject"), (SYSMON, 14): ("process", "registry_renamed", "TargetObject"),
+              (SYSMON, 15): ("file", "hidden_stream", "TargetFilename"), (SYSMON, 17): ("process", "pipe", "PipeName"), (SYSMON, 18): ("process", "pipe", "PipeName"),
+              (SYSMON, 22): ("network", "dns", "QueryName"), (SYSMON, 23): ("file", "delete", "TargetFilename"), (SYSMON, 26): ("file", "delete", "TargetFilename"),
+              (SECURITY, 4697): ("process", "service_installed", "ServiceFileName"), ("system", 7045): ("process", "service_installed", "ImagePath"),
+              (POWERSHELL, 4103): ("process", "powershell", "Payload"), (POWERSHELL, 4104): ("process", "powershell", "ScriptBlockText")}
 OUTBOUND = "%%14593"  # how event 5156 writes the direction
 
 
@@ -187,10 +197,11 @@ class Line:
     naive: datetime
     raw: str
     row: dict | None = None
+    checked: bool | None = None  # by the Sigma rules: True if one matches, None if no rule asks for this kind
 
 
-def parse(name, data):
-    """Returns (events, lines, report). lines: every readable line. report: counts, and how times were read."""
+def parse(name, data, check=lambda *_: None):
+    """Returns (events, events only a Sigma rule matches, lines, report, zones). lines: every readable line. report: counts. zones: how times were read."""
     lines, bad, blank, total, seen, copies = [], [], 0, 0, set(), 0
     offsets, arrival = {}, Counter()  # local time minus UTC, by computer
     for number, text, error in split_lines(data, c.WINDOWS_LINE_CHARS):
@@ -220,26 +231,31 @@ def parse(name, data):
             for value, count in ((row.get("UtcTime"), offsets.setdefault(host.lower(), Counter())), (row.get("@timestamp"), arrival)):
                 if utc := _utc(value):
                     count[_quarters((when.replace(tzinfo=timezone.utc) - utc).total_seconds())] += 1
-        if _is_read(row, channel, kind):
+        line.checked = check(number, channel.lower(), kind, row)
+        if _is_read(row, channel, kind) or line.checked:
             line.row = row
         lines.append(line)
 
-    everywhere, zones, events = sum(offsets.values(), Counter()), {}, []
+    everywhere, zones, events, matched = sum(offsets.values(), Counter()), {}, [], []
     for host, count in offsets.items():
         best = next((x for x in (count, everywhere, arrival) if x), None)
         zones[host] = (best.most_common(1)[0][0], "utc" if best is not arrival else "arrival") if best else (0, "unknown")
-    other = Counter()
+    other, checked = Counter(), Counter()
     for line in lines:
         zone = zones.get(line.host.lower(), (0, "zone"))[0]
         if line.row is None:
             other[line.channel, line.event_id] += 1
+            checked[line.channel, line.event_id] += line.checked is not None
             continue
-        events.append(_event(name, line, zone))
+        if _is_read(line.row, line.channel, line.event_id):
+            events.append(_event(name, line, zone))
+        else:
+            matched.append(_matched_event(name, line, zone))
         line.row = None
-    report = {"name": name, "source": SOURCE, "lines": total, "events": len(events), "header_lines": 0, "blank_lines": blank, "bad_lines": bad,
-              "copies": copies, "other_events": sum(other.values()),
-              "other_kinds": [{"log": log, "event_id": n, "count": count} for (log, n), count in other.most_common()]}
-    return events, lines, report, zones
+    report = {"name": name, "source": SOURCE, "lines": total, "events": len(events) + len(matched), "header_lines": 0, "blank_lines": blank, "bad_lines": bad,
+              "copies": copies, "other_events": sum(other.values()), "checked_events": sum(checked.values()),
+              "other_kinds": [{"log": log, "event_id": n, "count": count, "checked": checked[log, n] > 0} for (log, n), count in other.most_common()]}
+    return events, matched, lines, report, zones
 
 
 def _quarters(seconds):
@@ -264,6 +280,21 @@ def _event(name, line, zone):
     return WindowsEvent(id=f"win-{line.number}", source=source, raw_time=line.raw_time, when=when, file=name, line=line.number, raw=line.raw,
                         host=line.host, record_no=line.record_no, channel=line.channel, event_id=line.event_id,
                         **{"action": action, **_fields(line.row, channel, line.event_id)})
+
+
+def _matched_event(name, line, zone):
+    """A line of a kind that only the Sigma rules read. Only what every kind has in common is taken from it."""
+    row, channel = line.row, line.channel.lower()
+    source, action, about = RULE_KINDS.get((channel, line.event_id), ("other", f"event {line.event_id}", ""))
+    own_log = channel in (SYSMON, SECURITY)
+    e = bare_event(name, line, zone)
+    e.when = channel == SYSMON and _utc(row.get("UtcTime")) or e.when
+    # In other logs the account and the process number of the writer are those of the program itself
+    e.user = _user(_text(row, "User")) or _text(row, "SubjectUserName") or (None if own_log else _text(row, "AccountName"))
+    e.pid = next((n for n in (_number(row.get(x)) for x in (("SourceProcessId", "ProcessId") if own_log else ("ExecutionProcessID",))) if n is not None), None)
+    e.source, e.action, e.object = source, action, _text(row, about)
+    e.program, e.session = _text(row, "Image", "SourceImage", "ProcessName"), _session(row, "LogonId", "SubjectLogonId")
+    return e
 
 
 def bare_event(name, line, zone):

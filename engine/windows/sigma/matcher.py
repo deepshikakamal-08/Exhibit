@@ -396,6 +396,7 @@ class Rule:
         innocent = raw.get("falsepositives") or []
         self.innocent = [str(x) for x in (innocent if isinstance(innocent, list) else [innocent])]
         self.category, self.logs = self._logs(raw.get("logsource"))
+        self.any_log = len(self.logs) == len(LOGS)  # it only searches for words, whatever the log
         self.test = self._test(raw.get("detection"))
 
     @staticmethod

@@ -4,6 +4,7 @@
   links.py            clocks of the computers, and lines that belong together
   rules.py            two general rules, and the password guessing rule of the exam portal
   patterns.py         password spraying, Kerberoasting and share discovery
+  sigma/, leads.py    public detection rules, and what their matches are linked to
   findings.py         the facts with their proof labels
 The result has the same shape as an exam portal case, plus "kind": "windows".
 """
@@ -14,31 +15,35 @@ from datetime import timedelta
 from .. import config as c
 from .. import instructions
 from ..claims import count
-from ..models import iso
+from ..models import in_words, iso
 from ..parsers import windows as parser
-from . import findings, links, rules
+from . import findings, leads, links, rules
 from .patterns import account
 
 CAUSE = "The missing data was deleted, never logged, or left out of this file. The logs alone cannot tell which."
 
 
 def steps(name, data):
-    events, lines, report, zones = parser.parse(name, data)
+    checker = leads.Checker()
+    events, others, lines, report, zones = parser.parse(name, data, checker)
     yield "read", len(lines) + len(report["bad_lines"]) + report["copies"]
     lines_by_host = Counter(x.host for x in lines)
     short = short_names(lines_by_host)
-    clocks, checked = links.correct_clocks(events, lines_by_host, short) if lines else ([], set())
+    clocks, checked = links.correct_clocks(events + others, lines_by_host, short) if lines else ([], set())
     yield "clocks", sum(x["pairs"] or 0 for x in clocks)
 
     fixes = {h: next((x["clock_fix_s"] for x in clocks if x["host"] == short[h]), 0) for h in lines_by_host}
-    gaps, beside = number_gaps(name, lines, zones, fixes, {e.line: e for e in events}, short)
+    gaps, beside = number_gaps(name, lines, zones, fixes, {e.line: e for e in events + others}, short)
     events += beside
-    events.sort(key=lambda e: (e.when, e.line))
+    events.sort(key=lambda e: (e.when, e.line))  # links.build needs them in this order
     yield "gaps", len(gaps)
 
     actions, network = links.build(events, checked, short)
     stories, waves, patterns = rules.find(actions, network)
-    claims = findings.build(stories, waves, patterns, actions, gaps, network, short, checked)
+    matches, left_out = leads.find(actions, others, checker.hits)
+    events = sorted(events + others, key=lambda e: (e.when, e.line))
+    claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked)
+    about_rules = leads.shown(checker, left_out)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find([_words(e) for e in events], [(name, b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
     yield "claims", len(claims)
@@ -54,14 +59,15 @@ def steps(name, data):
         "clocks": clocks,
         "events": [_shown(e, short, e.id in raw_wanted) for e in events],
         "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
-        "assessment": assess(stories, waves, patterns, events, report, ai_text, short),
+        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short),
         "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
         "claims": [asdict(x) for x in claims],
         "challenges": [],
         "actions": show_actions(actions, network, gaps, short),
-        "limitations": limitations(report, zones, clocks, short)}
+        "sigma": about_rules,
+        "limitations": leads.limits(about_rules) + limitations(report, zones, clocks, short)}
 
 
 def short_names(hosts):
@@ -130,7 +136,7 @@ def number_gaps(name, lines, zones, fixes, events, short):
 
 # ---------- assessment and what the screens need ----------
 
-def assess(stories, waves, patterns, events, report, ai_text, short):
+def assess(stories, waves, patterns, matches, events, report, ai_text, short):
     """The same verdicts as for the exam portal. Only password guessing makes it "attack"."""
     reasons = []
     for wave in waves:
@@ -149,6 +155,13 @@ def assess(stories, waves, patterns, events, report, ai_text, short):
             reasons.append(text)
         if s.accounts:
             reasons.append(f"{count(len(s.accounts), 'new account')} {'was' if len(s.accounts) == 1 else 'were'} created {where} by {s.user or 'an unknown account'}.")
+    if matches:
+        titles, critical = {}, {m.rule.id for m in matches if m.rule.level == "critical"}
+        for m in matches:
+            titles[m.rule.id] = m.rule.title
+        many = len(titles) != 1
+        reasons.append(f"{count(len(titles), 'Sigma rule')} {'match' if many else 'matches'}{f', {len(critical)} of them critical' if critical and many else ''}: "
+                       + in_words([f'"{t}"' for t in list(titles.values())[:3]] + ([f"{len(titles) - 3} more"] if len(titles) > 3 else [])) + ".")
     logins = [e for e in events if e.action == "login_ok"]
     if waves:
         verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program or an old system can look the same."
@@ -157,8 +170,12 @@ def assess(stories, waves, patterns, events, report, ai_text, short):
         innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work"}
         if kinds:
             note = f"It may be {' or '.join(innocent[k] for k in innocent if k in kinds)}. A person should check."
+        if matches:
+            note = f"{note} A rule match is a lead, not proof."
         if not any(e.action == "login_failed" for e in events):
             reasons.append("There is no failed login in this file, so no sign of password guessing.")
+    elif matches:
+        verdict, note = "review", "A rule match is a lead, not proof. Administrators and installers cause many of them. A person should check."
     elif not logins:
         verdict, note = "unknown", "Without login lines, programs and accounts cannot be linked to a remote login. This is not a clean result."
         reasons.append("This file holds no login that worked, so the main rule had nothing to check.")
@@ -168,7 +185,7 @@ def assess(stories, waves, patterns, events, report, ai_text, short):
     if ai_text:
         verdict = "review" if verdict == "nothing" else verdict
         reasons.append("Some log text looks like an instruction to an AI.")
-    reasons.append(f"{report['events']:,} lines were read and judged. The other {report['other_events']:,} are of kinds Exhibit A does not read. They were only counted.")
+    reasons.append(f"{report['events']:,} lines were read and judged. Of the other {report['other_events']:,}, {report['checked_events']:,} were only checked against the Sigma rules, and the rest only counted.")
     return {"verdict": verdict, "reasons": list(dict.fromkeys(reasons)), "note": note}
 
 
@@ -186,13 +203,13 @@ def show_actions(actions, network, gaps, short):
     text = {"login_ok": "{user} logged in to {host}", "login_failed": "Failed login as {user}, recorded on {host}",
             "check": "The password of {user} was right, checked by {host}", "ticket": "{user} asked {host} for a ticket of {object}",
             "share": "{user} opened the share {object} on {host}", "program": "{user} started {program} on {host}",
-            "account": "{user} created the account {object} on {host}"}
+            "account": "{user} created the account {object} on {host}", "rule": "{host}, line that matches the Sigma rule {title}"}
     used, rows = set(), []
     for a in sorted(actions, key=lambda a: a.verdict is None):
         extra = [e for e in a.network if e.id not in used]
         used.update(e.id for e in extra)
         what = text[a.kind if a.kind == "check" else a.login_result or a.kind].format(user=a.user or "Somebody", host=short[a.host], program=parser.base(a.first.program) or "a program",
-                                                     object=a.first.object or "unknown")
+                                                     object=a.first.object or "unknown", title=a.title)
         rows.append((a, [*a.lines, *extra], what))
     for same in network.by_ends.values():
         left = [e for e in same if e.id not in used]
@@ -208,7 +225,8 @@ def limitations(report, zones, clocks, short):
     found += [f"Clock of {x['note']}" for x in clocks]
     kinds = report["other_kinds"]
     if kinds:
-        found.append(f"{report['other_events']:,} lines of {len(kinds)} other kinds were counted but not read. A trace in them is missed.")
+        found.append(f"{report['other_events']:,} lines of {len(kinds)} other kinds are not shown. {report['checked_events']:,} of them were checked against the Sigma rules only, "
+                     "and no rule matched. The rest was only counted, so a trace in them is missed.")
     if report["copies"]:
         found.append(f"{count(report['copies'], 'line')} repeated a record that was already read.")
     if report["bad_lines"]:
