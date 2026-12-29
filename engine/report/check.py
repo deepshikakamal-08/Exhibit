@@ -7,7 +7,7 @@ rejected costs nothing, because the template sentence takes its place.
 import re
 
 REASONS = {
-    "unknown_id": "names an ID that does not belong to its finding",
+    "unknown_id": "points to an ID that does not belong to its finding",
     "number": "has a new or changed number or time",
     "name": "has a wrong name, or names in another order",
     "action": "describes a different action",
@@ -18,7 +18,7 @@ REASONS = {
 }
 LINKING_WORDS = ("a an the this that these those it its they their there of to in on at by from with for and or as is are was were be been "
               "has have had who which also but account user address log line record evidence case report portal time total "
-              "did do does took place belong name named show shows according").split()
+              "came what did do does took place belong name named show shows according").split()
 # Words with one meaning here. Actions must be the same as in the finding: none new, none dropped
 ACTIONS = {"fail": "failed failure failures unsuccessful", "login": "login logins logged signed", "edit": "changed change changes edited edits altered modified",
            "view": "opened viewed visited", "download": "downloaded download downloads zip", "send": "sent transferred",

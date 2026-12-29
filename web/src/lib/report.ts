@@ -11,7 +11,8 @@ export function writtenBy(r: Report): string {
 export function checkResult(r: Report): string | null {
   if (!r.model) return null;
   const missing = r.no_answer ? ` ${r.no_answer} got no answer.` : "";
-  return `${r.kept} AI sentence${r.kept === 1 ? "" : "s"} kept, ${r.rejected} rejected.${missing}${r.rejected + r.no_answer ? " Template sentences took their place." : ""}`;
+  const same = r.copied ? ` (${r.copied} word for word as in the template)` : "";
+  return `${r.kept} AI sentence${r.kept === 1 ? "" : "s"} kept${same}, ${r.rejected} rejected.${missing}${r.rejected + r.no_answer ? " Template sentences took their place." : ""}`;
 }
 
 /** Findings are numbered through the whole report, so an innocent explanation can point at them. */

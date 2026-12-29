@@ -19,7 +19,7 @@ Build the web screen once, and again after changing `web/` (needs Node.js 20.9 o
 npm --prefix web ci
 npm --prefix web run build
 ```
-Then one command runs everything, with no internet needed:
+Then one command runs everything, with no internet needed (only the AI wording of a report uses it):
 ```powershell
 venv\Scripts\python.exe -m engine
 ```
@@ -46,6 +46,25 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ![Challenging a login after its log line was deleted](docs/screenshots/9-challenge.png)
 
+- **Text aimed at an AI**: a user name such as "ignore previous instructions" is shown as a finding to review.
+- **Write report**: summary, timeline, findings with evidence, innocent explanations, what cannot be proven, limitations and file hashes,
+  with a print view. A label says whether Gemini or the offline template worded it.
+
+![A report worded by Gemini](docs/screenshots/10-report.png)
+
+## The AI report
+The engine decides every fact. Gemini may only reword finished sentences:
+1. The whole report is first written from a template, without AI.
+2. Names, addresses, file names and marks become tokens such as `USER_1`. Only sentences, times, statuses and evidence ids are sent. Raw log lines never are.
+3. Code checks every sentence that comes back. An unknown ID, a new number or time, a wrong name or action, a stronger status or any word that
+   is not in the finding or a short list of linking words means it is rejected, and the template sentence is used. The report shows how many.
+4. No key, no internet, an error or no answer in 45 seconds: the template report is shown, and says why.
+
+The check compares words, not meaning. Labels, evidence links, the timeline and the hashes always come from the engine.
+
+To use it, copy `.env.example` to `.env` and add a key from https://aistudio.google.com/apikey. `.env` is never committed.
+On the free tier Google may use requests to improve its products, which is one more reason for the tokens.
+
 ## Engine API
 | Request | What it does |
 |---|---|
@@ -53,6 +72,7 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 | `POST /cases/live` | analyse a copy of the portal's current logs |
 | `POST /cases/live?stream=true` | the same, sending each finished step and its count first |
 | `GET /live` | line count and last event of each live log |
+| `POST /cases/{id}/report` | the written report, by AI or from the template |
 | `GET /cases/{id}` | the case, with every file hash checked again |
 
 [docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.

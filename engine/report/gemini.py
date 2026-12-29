@@ -8,6 +8,7 @@ import json
 import os
 import re
 import threading
+import time
 
 from .. import config as c
 
@@ -68,7 +69,13 @@ def ask(rules, data):
 
     def work():
         try:
-            result["answer"] = post(key, body(model, rules, data))
+            text = body(model, rules, data)
+            for pause in (*c.AI_RETRY_PAUSES, None):
+                answer = post(key, text)
+                if answer[0] != 503 or pause is None:  # 503: too busy. Google asks to try again with growing pauses
+                    break
+                time.sleep(pause)
+            result["answer"] = answer
         except TimeoutError:
             result["problem"] = "slow"
         except Exception:  # the text of an error can hold the key, so it is dropped here
@@ -85,7 +92,7 @@ def ask(rules, data):
     status, raw = result["answer"]
     if status != 200:
         why = {400: "It did not accept the request or the key", 401: "It did not accept the key", 403: "It did not accept the key",
-               404: "It does not know the model name in .env", 429: "The free limit is used up for now"}.get(status, "It has a problem of its own")
+               404: "It does not know the model name in .env", 429: "The free limit is used up for now", 503: "This model is too busy right now"}.get(status, "It has a problem of its own")
         raise NoAnswer(f"Gemini returned error {status}. {why}.")
     try:
         answer = json.loads(raw)

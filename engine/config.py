@@ -65,4 +65,5 @@ MANY_MISSING = 3         # this many lines missing from one log, all in the unus
 # AI Report
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # GEMINI_API_KEY and GEMINI_MODEL
 AI_SECONDS = 45          # then the offline report is used
+AI_RETRY_PAUSES = (1, 2, 4)  # seconds between tries while Gemini is too busy
 AI_ITEMS = 40            # most sentences sent in one request

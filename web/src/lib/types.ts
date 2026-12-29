@@ -74,7 +74,7 @@ export interface TimelineRow { time: string; text: string; evidence: string[]; m
 /** See engine/report/__init__.py. `offline` says why no AI was used. */
 export interface Report {
   case: string; written: string; investigated: string; writer: "ai" | "template"; model: string | null; offline: string;
-  asked: number; kept: number; rejected: number; no_answer: number;
+  asked: number; kept: number; copied: number; rejected: number; no_answer: number;
   reasons: { text: string; count: number }[]; rejections: { text: string; why: string }[];
   sections: Record<"summary" | "findings" | "explanations" | "not_proven", ReportLine[]>;
   timeline: TimelineRow[]; limitations: string[]; files: Pick<CaseFile, "name" | "source" | "events" | "size" | "sha256" | "hash_ok">[];

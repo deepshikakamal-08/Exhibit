@@ -101,6 +101,22 @@ def test_a_slow_answer(attack, monkeypatch):  # noqa: F811
     assert time.monotonic() - start < 2
 
 
+def test_a_busy_model_is_asked_again(attack, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(config, "AI_RETRY_PAUSES", (0, 0))
+    fake_ai(monkeypatch)
+    good, tries = gemini.post, []
+
+    def post(key, text):
+        tries.append(text)
+        return (503, b"{}") if len(tries) < 3 else good(key, text)
+
+    monkeypatch.setattr(gemini, "post", post)
+    case = stored(attack)
+    assert report.write(case)["writer"] == "ai" and len(tries) == 3
+    monkeypatch.setattr(gemini, "post", lambda *_: (503, b"{}"))
+    assert_offline(report.write(case), "too busy")
+
+
 @pytest.mark.parametrize("status, raw", [
     (429, b"{}"), (403, b"{}"), (500, b"oops"), (200, b"not json"), (200, b"[]"), (200, b'{"status": "incomplete", "steps": []}'),
     (200, b'{"status": "completed", "steps": []}'), (200, answer(["text"])), (200, answer({"a": 1}))])
@@ -238,6 +254,11 @@ def test_a_bad_sentence_is_rejected(reason, item, text):
     assert verdict(item, text) == reason
 
 
+@pytest.mark.parametrize("status, old, new", report.EXAMPLES)
+def test_the_examples_for_the_ai_pass_the_check(status, old, new):
+    assert new != old and check.problem({"text": old, "status": status, "evidence": []}, {"text": new, "status": status, "evidence": []}) is None
+
+
 def test_a_wrong_status_or_evidence_field_is_rejected():
     assert verdict(LOGIN, LOGIN["text"], status="corroborated") == "status"
     assert verdict(LOGIN, LOGIN["text"], evidence=["process-9"]) is None
@@ -270,6 +291,7 @@ def test_the_template_takes_the_place_of_a_rejected_sentence(clean, monkeypatch)
     fake_ai(monkeypatch, change)
     result = report.write(case)
     assert all(bad.values()) and result["rejected"] == sum(bad.values()) == sum(r["count"] for r in result["reasons"])
+    assert 0 < result["copied"] < result["kept"]  # a copy is not passed off as AI wording
     assert result["kept"] + result["rejected"] + result["no_answer"] == result["asked"]
     originals = {x["id"]: x for x in template.items(case)}
     assert sum(x["by"] == "template" for x in lines(result)) == result["rejected"]

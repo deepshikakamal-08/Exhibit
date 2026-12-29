@@ -6,7 +6,7 @@ import type { Case, Report, ReportLine } from "../src/lib/types.ts";
 
 const line = (...claims: string[]) => ({ claims }) as ReportLine;
 const make = (more: Partial<Report>): Report => ({
-  writer: "template", model: null, offline: "There is no Gemini key in .env.", kept: 0, rejected: 0, no_answer: 0,
+  writer: "template", model: null, offline: "There is no Gemini key in .env.", kept: 0, copied: 0, rejected: 0, no_answer: 0,
   sections: { summary: [], findings: [line("claim-2"), line("claim-3")], explanations: [], not_proven: [line("claim-1")] }, ...more,
 } as unknown as Report);
 
@@ -19,6 +19,7 @@ test("the label always says who wrote the report", () => {
 test("the number of rejected sentences is always shown when an AI answered", () => {
   assert.equal(checkResult(make({})), null);
   assert.equal(checkResult(make({ model: "m", kept: 20 })), "20 AI sentences kept, 0 rejected.");
+  assert.equal(checkResult(make({ model: "m", kept: 20, copied: 12 })), "20 AI sentences kept (12 word for word as in the template), 0 rejected.");
   assert.equal(checkResult(make({ model: "m", kept: 1, rejected: 3, no_answer: 2 })),
     "1 AI sentence kept, 3 rejected. 2 got no answer. Template sentences took their place.");
 });

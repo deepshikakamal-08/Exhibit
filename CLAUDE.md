@@ -8,9 +8,11 @@
 - Fast tapping (extra missing records after one deleted line): FIXED, tests in tests/test_fast_taps.py
 - Facts kept apart from the assessment (cards say what happened, a box above says whether it looks like an attack): DONE
 - Defence Mode ("Challenge this" on each main finding): DONE, tests in tests/test_defence.py and web/tests/challenge.test.ts
-- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo (the user does this) and rehearse on the real phone
+- AI Report ("Write report", print view, offline template) and text aimed at an AI: DONE, tests in tests/test_report.py,
+  tests/test_instructions.py and web/tests/report.test.ts. Tried with the real Gemini API on 29 Dec
+- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env (the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
-- Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
+- Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
 - CUT, do not build: Exhibit A login, dashboard, landing page
   (the fake portal still has its own login page, because that is what gets attacked)
 
@@ -53,6 +55,9 @@
 - A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
 - Challenge: claim (id), explanations[] (name, state, why, evidence[], settle), not_relevant[] (names of the other explanations)
 - Unknown source: return an unknown value, never a guess.
+- A claim with topic ai_text (text that looks like an instruction to an AI) is always `review` and has its own section, never a card.
+- Report: writer (ai|template), offline (why no AI), asked, kept, copied (same as the template), rejected, no_answer, sections, timeline, limitations, files.
+  A report line's text may come from the AI. Its status, evidence and gaps never do.
 
 ### Engine layout (`venv\Scripts\python.exe -m engine`, http://127.0.0.1:8001)
 - `engine/parsers/`: one file per log format, turns lines into Events and nothing else.
@@ -63,6 +68,12 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
+- `instructions.py` finds log text aimed at an AI, by patterns. Clever wording can get past it. The report does not rely on it.
+- `report/`: `template.py` (the full offline report, always built first) > `tokens.py` (USER_1, IP_1, MARK_1...) > `gemini.py` (the only
+  code that uses the internet) > `check.py`. Only finished sentences, statuses and evidence ids are sent, never raw log text.
+- `check.py` allows only the words of the finding and a short list of linking words. Unknown means rejected. Do not loosen it to keep more sentences.
+  It compares words, not meaning, and the report says so.
+- `.env` holds GEMINI_API_KEY and GEMINI_MODEL. Never print, log or commit the key. Tests never use it and never reach the internet.
 - `actions.py` joins lines with the closest times first, so a line never takes the place of one that fits better.
 - `clocks.py` `estimate()` is the weaker clock check by time pattern, used only without enough login pairs. Status "estimated".
 - A claim lists at most the first and last 10 actions as evidence, and says so.
@@ -79,6 +90,7 @@
 - `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
 - The cards lead by `topic`, never by ATT&CK id. Next to a likely attack, `review` claims get their own section.
 - `ChallengePanel.tsx` shows one entry of `challenges` below the cards. `src/lib/challenge.ts` writes its one-sentence summary.
+- `Report.tsx` shows the report and is the print view: when a report is open, printing hides everything else.
 - `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
 - `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.

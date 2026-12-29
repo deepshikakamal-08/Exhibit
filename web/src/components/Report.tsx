@@ -56,7 +56,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
         {r.timeline.length === 0 ? <p className="text-lg">No unusual activity to list.</p> : (
           <ul className="border-t border-rule">
             {r.timeline.map((row, i) => (
-              <li key={i} className="grid gap-x-6 gap-y-1 border-b border-rule py-2 text-lg md:grid-cols-[15rem_minmax(0,1fr)] print:grid-cols-[13rem_minmax(0,1fr)]">
+              <li key={i} className="grid gap-x-6 gap-y-1 border-b border-rule py-2 text-lg md:grid-cols-[15rem_minmax(0,1fr)] print:grid-cols-[17rem_minmax(0,1fr)]">
                 <span className="font-mono text-base">{row.time}</span>
                 <span className="[overflow-wrap:anywhere]">
                   {row.text}{row.missing > 0 && <b className="text-red"> {plural(row.missing, "missing record")}.</b>}
@@ -83,7 +83,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
               <ul>{own.map((x) => (
                 <li key={x.id} className="border-t border-rule py-3 text-lg [overflow-wrap:anywhere]">
                   <b>{x.name}.</b> {x.text} <ByTemplate line={x} mixed={mixed} />
-                  <span className="block text-base text-soft">{about(x, numbers)}.{x.settle && ` What would settle it: ${x.settle}`}</span>
+                  <span className="block text-base text-soft">{about(x, numbers)}. {x.why}{x.settle && ` What would settle it: ${x.settle}`}</span>
                   <Lines title={x.name} ids={x.evidence} {...links} />
                 </li>
               ))}</ul>

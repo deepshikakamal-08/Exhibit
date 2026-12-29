@@ -54,5 +54,6 @@ section:focus-visible { outline: none; } /* only scrolled to, never a control */
   html, body { background: white; font-size: 12px; }
   .report { border: 0; margin: 0; padding: 0; }
   .report li, .report tr { break-inside: avoid; }
-  .report h3 { break-after: avoid; }
+  .report h3, .report h4 { break-after: avoid; }
+  .report .bg-ink { background: white; color: var(--color-ink); } /* printers leave dark backgrounds out */
 }

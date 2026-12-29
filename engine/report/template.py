@@ -56,7 +56,8 @@ def items(case):
         for e in x["explanations"]:
             same.setdefault((e["name"], e["state"], e["why"]), (e, []))[1].append(x["claim"])
     for e, about in same.values():
-        add("explanations", e["why"], e["state"], claims=about, name=e["name"], evidence=e["evidence"], settle=e["settle"])
+        text, listed, note = e["why"].partition(" The first and last ")  # which lines are listed is not part of the explanation
+        add("explanations", text, e["state"], claims=about, why=(listed + note).strip(), name=e["name"], evidence=e["evidence"], settle=e["settle"])
     return found
 
 
