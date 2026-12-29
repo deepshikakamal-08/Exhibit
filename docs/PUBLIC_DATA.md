@@ -57,7 +57,9 @@ Assessment: **Unusual, needs review**.
 
 This is the file the rules were built with, so this result shows only that they work, not how well they work elsewhere.
 
-## Result: final file, run once
+## Result: first final file, run once with the code of commit `142e247`
+This is the honest result on a file we had never seen. It stays here as it was. The file has been read since, so it is a **development file** now.
+
 Assessment: **Unusual, needs review**.
 
 The command line in the log names the four techniques the tool was told to use. Exhibit A found one of them:
@@ -88,7 +90,44 @@ The program findings are labelled "Single source" and say "linked to the login b
 - Both rules also match normal administration. In a company with remote support, false alarms are certain.
 - ML stays off, because one minute holds no history.
 
-## Not fixed on purpose
-Fixing the wrong link or lowering the limit for failed logins now would be tuning to the final file. Each needs a new, unseen file to test it:
-- if the login of a program's own session is in the file but names no address, say so instead of using a nearby login
-- count failed logins on many accounts from one program
+## Three rules added afterwards
+Added on 30 December for the three techniques that were missed. The tests were written first (`tests/test_windows_rules.py`, invented names only).
+
+| Rule | Lines read | Limit | Why this limit |
+|---|---|---|---|
+| Password spraying, T1110.003 | 4625, 4776 | One source fails on 5 accounts in 10 minutes, 1 or 2 tries on each, and on more accounts than got in | One person has one or two accounts. A shared computer sees perhaps 3 or 4 people mistype. More tries on one account are a forgotten password |
+| Kerberoasting, T1558.003 | 4769 | One account asks for tickets of 4 service accounts with encryption 0x17 in 10 minutes | Most services run as a computer account and do not count, nor does krbtgt. An office user may start 2 or 3 old programs at login |
+| Share discovery, T1135 | 5140, 5145 | One account opens shares on 3 computers in 2 minutes | Normal is one file server, sometimes two. SYSVOL, NETLOGON and PRINT$ do not count, because every login opens them |
+
+The first two make the assessment "Likely attack". Shares are only ever "needs review" and get no ATT&CK tag, because a backup looks the same.
+The IDs were checked on attack.mitre.org on 30 December 2026.
+
+The limits come from this reasoning, but they were chosen **after** we knew what the first final file holds: 7 accounts, 5 services, 3 computers.
+The share limit is exactly met by it. So its result below is not a test.
+
+### The two development files with the new rules
+| | `empire_wmic_add_user_backdoor` | `purplesharp_ad_playbook_I` |
+|---|---|---|
+| Read as events | 437 | 1,085 |
+| Other kinds, counted only | 11,841 | 24,908 |
+| Assessment | Unusual, needs review (the same 9 findings) | Likely attack, 33 findings |
+| New | nothing | Spraying: 7 accounts, corroborated by two computers. Kerberoasting: 5 services. Shares on 3 computers |
+
+All 4 techniques are found in the second file now, but as a development file this shows only that the rules work.
+"7 logins from the same source worked" is also shown there. They belong to the account that ran the tool, so they are not a guessed password.
+The finding says it could be the real user.
+
+### Still missed
+- The same done slowly: a spray with one account every 5 minutes, or ticket requests spread over hours
+- A spray from many addresses at once
+- A failed login whose line names no computer, no address and no program
+- Tickets with strong encryption
+- The wrong link to the login, described above. It is not fixed
+
+## The two unseen files: NOT RUN
+Two more files were chosen for one run after freezing the code (commit `7340a28`):
+`discovery/host/empire_find_localadmin_smb_svcctl_OpenSCManager` and `lateral_movement/host/empire_smbexec_dcerpc_smb_svcctl`.
+
+They were downloaded, but Windows Defender blocked both unzipped files (`Trojan:PowerShell/Boxter.KN!MTB`), because the logs contain the text of
+real attack scripts. The engine never received them, and nobody has looked inside. We did not switch Defender off or work around it.
+So there is **no result on unseen data for the three new rules**.

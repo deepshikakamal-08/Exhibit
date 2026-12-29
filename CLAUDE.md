@@ -16,7 +16,9 @@
   tests in tests/test_hybrid.py. Measured on weeks 200 to 209 in docs/ML_RESULTS.md: misuse found 107 to 135 of 150,
   false alarms 88 to 90 of 200. ML adds about 0.8 s to an investigation
 - Windows event files (public dataset, several computers): DONE, tests in tests/test_windows.py, results in docs/PUBLIC_DATA.md. The final file was
-  run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. Do not fix that by looking at the final file
+  run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
+- Windows rules for spraying, Kerberoasting and share discovery: rules DONE on branch windows-rules, tests in tests/test_windows_rules.py.
+  Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. Do not change the rules before they are run
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -48,7 +50,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares in Windows files), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -85,7 +87,7 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
-  Only guessing makes it "attack". No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
+  Only guessing, spraying and Kerberoasting make it "attack". `windows/patterns.py` holds the last two and share discovery (always "review"). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
 - `instructions.py` finds log text aimed at an AI, by patterns. Clever wording can get past it. The report does not rely on it.

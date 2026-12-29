@@ -59,7 +59,8 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ## Windows event files
 "Upload logs" also takes one Windows event file (JSON, one event per line, up to 64 MB) with the logs of several computers.
-Two general rules look at it: a program started right after a remote login, and a new account. ML and the AI wording are off for these files.
+Fixed rules look at it: a program started right after a remote login, a new account, password guessing and spraying, Kerberoasting,
+and shares opened on several computers. ML and the AI wording are off for these files.
 We tried it on two public files from [OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) (MIT). What it found and missed is in
 [docs/PUBLIC_DATA.md](docs/PUBLIC_DATA.md).
 
