@@ -12,9 +12,13 @@
   tests/test_instructions.py and web/tests/report.test.ts. Tried with the real Gemini API on 29 Dec
 - Insider misuse (too many changes or downloads in a short time, or work at an odd hour, on the user's own computer): DONE,
   tests in tests/test_insider.py, measured on 10 random weeks in tests/false_alarms.py
-- IN PROGRESS on branch hybrid: hybrid scoring. Next step: read docs/ML_RESULTS.md (weeks 200-209), update its text, all tests, merge. Tests in tests/test_hybrid.py,
-  measured in docs/ML_RESULTS.md (misuse found 109 to 141 of 150, false alarms 90 to 96 of 200)
-- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
+- IN PROGRESS on branch hybrid (not merged): hybrid scoring. Rules decide, ML adds "Rules and ML agree" or a quiet "Worth a look" note.
+  - Done: ml.py, coordinator.py, screen, Defence Mode, report, tests/test_hybrid.py, limit set on separate normal weeks
+  - Bug fixed: a note said "the same on 0 of 6 other days" when it was 3 of 6, because one ordinary download broke the comparison.
+    It changed the measured numbers too, so the text of docs/ML_RESULTS.md is old until it is rewritten from weeks 200 to 209
+  - Exact next step: finish that measurement, time one investigation with and without ML (over 2 seconds: show the rules result first,
+    add ML later), run all tests, rewrite docs/ML_RESULTS.md, merge to main only if ML really helps
+- After that: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
 - CUT, do not build: Exhibit A login, dashboard, landing page
