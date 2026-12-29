@@ -45,7 +45,7 @@ export async function investigate(onStep: (step: StepName, count: number) => voi
 /** Loads a finished case again. The engine re-checks the file hashes. */
 export async function getCase(id: string): Promise<Case> {
   const result: Case = await (await request(`/cases/${encodeURIComponent(id)}`)).json();
-  if (!result.actions) throw new Error("It was made by an older version of the engine.");
+  if (!result.actions || !result.lost_logs) throw new Error("It was made by an older version of the engine.");
   return result;
 }
 

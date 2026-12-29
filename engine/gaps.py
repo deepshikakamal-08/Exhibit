@@ -51,7 +51,8 @@ def missing_lines(events, actions, sources, network_clock_ok):
     seen_sources = {e.source for e in events}
     for source in can_check:
         # A lone firewall line has no known action, so only the auth line is clearly expected
-        missed = [a for a in actions if source not in a.lines and (a.kind or source == "auth")]
+        missed = [a for a in actions if source not in a.lines
+                  and (a.kind or (source == "auth" and network_clock_ok))]
         if not missed:
             continue
         if source not in seen_sources:

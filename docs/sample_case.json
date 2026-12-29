@@ -1,6 +1,6 @@
 {
- "id": "6c1c8d4cfba8c5e0",
- "created_utc": "2026-12-29T11:09:50.641Z",
+ "id": "10b1fa194e0a2733",
+ "created_utc": "2026-12-29T11:40:37.467Z",
  "files": [
   {
    "name": "auth.log",
@@ -60,6 +60,7 @@
   }
  ],
  "suspicious_score": 40,
+ "lost_logs": [],
  "clocks": [
   {
    "source": "auth",

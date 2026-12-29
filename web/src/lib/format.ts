@@ -8,9 +8,10 @@ export const SOURCE_LABEL: Record<Source, string> = {
 };
 /** Names as shown on attack.mitre.org, content v20.2. */
 export const ATTACK_NAME: Record<string, string> = {
-  "T1110.001": "Password Guessing", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
+  T1110: "Brute Force", "T1110.001": "Password Guessing", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
   T1560: "Archive Collected Data", "T1565.001": "Stored Data Manipulation",
 };
+/** The three cards. Claims of the stage "review" have their own section. */
 export const STAGES: { stage: Stage; title: string }[] = [
   { stage: "entry", title: "How they got in" },
   { stage: "action", title: "What they did" },
@@ -38,6 +39,10 @@ export const plural = (n: number, word: string) => `${n.toLocaleString("en-IN")}
 /** The firewall clock in one sentence, from real values only. */
 export function clockSentence(clock: Clock | undefined): string {
   if (!clock) return "No firewall log in this case, so there was no second clock to check";
+  if (clock.status === "estimated") {
+    const off = Math.abs(clock.clock_fix_s);
+    return `Firewall clock about ${off} seconds ${clock.clock_fix_s < 0 ? "fast" : "slow"}, estimated by time only`;
+  }
   const pairs = `${clock.pairs ?? 0} matching pair${clock.pairs === 1 ? "" : "s"}`;
   if (clock.status !== "corrected") return `Firewall clock not verified: only ${pairs} found`;
   if (clock.clock_fix_s === 0) return `Firewall clock agrees with the login log, from ${pairs}`;

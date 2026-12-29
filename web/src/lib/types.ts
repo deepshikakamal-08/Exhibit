@@ -2,7 +2,7 @@
 
 export type Source = "auth" | "file" | "process" | "network";
 export type Status = "corroborated" | "single_source" | "not_proven";
-export type Stage = "entry" | "action" | "impact";
+export type Stage = "entry" | "action" | "impact" | "review";
 
 export interface LogEvent {
   id: string; source: Source; host: string | null; user: string | null;
@@ -23,8 +23,8 @@ export interface Claim {
 }
 
 export interface Clock {
-  source: Source; status: "reference" | "assumed" | "corrected" | "not_verified";
-  clock_fix_s: number; pairs: number | null; note: string;
+  source: Source; status: "reference" | "assumed" | "corrected" | "estimated" | "not_verified";
+  clock_fix_s: number; pairs: number | null; matches?: number; note: string;
 }
 
 export interface CaseFile {
@@ -44,7 +44,10 @@ export type Counts = Partial<Record<StepName, number>>;
 
 export interface LiveLog { name: string; source: Source; found: boolean; lines: number; last_event_utc: string | null }
 
+/** A log that is absent, empty or mostly gone, and what is wrong with it. */
+export interface LostLog { source: Source; state: string }
+
 export interface Case {
-  id: string; created_utc: string; suspicious_score: number;
+  id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; actions: Action[];
 }

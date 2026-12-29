@@ -5,6 +5,7 @@ import type { Action, Case, Gap, LogEvent, Source } from "./types.ts";
 export const LANES: Source[] = ["auth", "file", "process", "network"];
 
 export const COLUMN = 30; // pixels between two actions in the attack window
+export const MAX_COLUMNS = 150; // with more actions than this they are drawn at their true time, as simple dots
 export const CUT = 48;    // pixels for the cut in the axis
 
 export interface Mark { event: LogEvent; x: number }
@@ -20,6 +21,7 @@ export interface Board {
   threads: Thread[];
   clockShift: number; // pixels between a firewall mark's logged and corrected place
   hasAttack: boolean;
+  crowded: boolean;
 }
 
 const ms = (e: LogEvent) => Date.parse(e.time_utc);
@@ -83,7 +85,8 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
   // Each action in the attack window gets its own column, also one with a missing record that is not suspicious itself
   const columns = current.actions.filter((a) => (hasAttack && !whole ? inside(Date.parse(a.time_utc))
     && (a.gaps.length > 0 || a.events.some((id) => mainIds.has(id))) : a.events.some((id) => mainIds.has(id)))).sort(writtenOrder(events));
-  const places = spread(columns.map((a) => scale(Date.parse(a.time_utc)) - home.x), home.width, whole ? 0 : COLUMN).map((x) => x + home.x);
+  const crowded = columns.length > MAX_COLUMNS;
+  const places = spread(columns.map((a) => scale(Date.parse(a.time_utc)) - home.x), home.width, whole || crowded ? 0 : COLUMN).map((x) => x + home.x);
   const actionX = new Map(columns.map((a, i) => [a.id, places[i]]));
   const eventX = new Map(columns.flatMap((a, i) => a.events.map((id) => [id, places[i]] as const)));
   const xOf = (e: LogEvent) => eventX.get(e.id) ?? scale(ms(e));
@@ -127,7 +130,7 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
     }
   }
   labelRings(rings);
-  return { segments, width, main, normal, rings, threads, clockShift, hasAttack };
+  return { segments, width, main, normal, rings, threads, clockShift, hasAttack, crowded };
 }
 
 /** One "Missing" label per ring, or one with a count where rings stand close together. */

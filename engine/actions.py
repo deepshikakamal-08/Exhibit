@@ -13,6 +13,9 @@ class Action:
     lines: dict = field(default_factory=dict)  # source -> Event
     ip: str | None = None
     ip_by_time_only: bool = False  # address taken from a firewall line that matches in time, nothing else
+    verdict: str | None = None     # guessing | attack | review, set by scoring.py
+    unusual: list = field(default_factory=list)  # plain words, for actions that need review
+    during: list | None = None     # the wave of password guessing this login happened in
 
     @property
     def login_result(self):
@@ -91,7 +94,9 @@ def _join_network(actions, network):
             by_client[a.ip, a.lines["auth"].port].append(a)
         else:
             no_auth[int(a.when.timestamp())].append(a)
-    left = []
+    by_second, left = defaultdict(list), []
+    for a in actions:
+        by_second[int(a.when.timestamp())].append(a)
     for e in network:
         match = [a for a in by_client[e.src_ip, e.port]
                  if "network" not in a.lines and apart(a.when, e.when) <= c.SAME_ACTION_S]
@@ -106,13 +111,20 @@ def _join_network(actions, network):
         second = int(e.when.timestamp())
         return [a for s in range(second - c.SAME_ACTION_S, second + c.SAME_ACTION_S + 1) for a in no_auth.get(s, [])]
 
+    spare = defaultdict(set)  # second -> addresses that could belong to an action without an auth line
+    for e in left:
+        if near(e):
+            spare[int(e.when.timestamp())].add(e.src_ip)
     for e in left:
         candidates = [a for a in near(e) if "network" not in a.lines]
-        addresses = {o.src_ip for o in left if apart(o.when, e.when) <= 2 * c.SAME_ACTION_S and near(o)}
+        second, reach = int(e.when.timestamp()), 2 * c.SAME_ACTION_S
+        addresses = set().union(*(spare.get(s, ()) for s in range(second - reach, second + reach + 1)))
         if candidates and len(addresses) == 1:
             action = min(candidates, key=lambda a: apart(a.when, e.when))
             action.lines["network"] = e
             action.ip, action.ip_by_time_only = e.src_ip, True
-            _written_order(action, actions)
+            second = int(action.when.timestamp())
+            _written_order(action, [a for s in range(second - c.SAME_ACTION_S, second + c.SAME_ACTION_S + 1)
+                                    for a in by_second.get(s, [])])
         else:
             actions.append(Action(None, None, e.when, {"network": e}, e.src_ip))

@@ -65,7 +65,7 @@ class Gap:
 @dataclass
 class Claim:
     id: str
-    stage: str  # entry | action | impact
+    stage: str  # entry | action | impact | review (unusual, but nothing supports an attack)
     text: str
     status: str  # corroborated | single_source | not_proven
     evidence: list

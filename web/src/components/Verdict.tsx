@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { claimKey, type EarlierRun, headline } from "../lib/compare.ts";
-import { ATTACK_NAME, plural, STAGES, STATUS_LABEL } from "../lib/format.ts";
+import { ATTACK_NAME, plural, SOURCE_LABEL, STAGES, STATUS_LABEL } from "../lib/format.ts";
 import type { Case, Claim, LogEvent, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
+import { Section } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 
 const CHIPS = 4;
@@ -14,6 +15,34 @@ interface Props extends Shared { current: Case; previous: EarlierRun | null }
 
 export const claimSelection = (c: Claim): Selection =>
   ({ title: c.text, status: c.status, why: c.why, events: c.evidence, gaps: c.gaps });
+
+/** Said before anything else: a lost log is never a clean result. */
+export function LostLogs({ current }: { current: Case }) {
+  if (!current.lost_logs.length) return null;
+  return (
+    <section aria-label="Lost logs" className="mt-8 border-4 border-red bg-white p-5">
+      {current.lost_logs.map(({ source, state }) => {
+        const start = `The ${SOURCE_LABEL[source].toLowerCase()} ${state}.`;
+        return <p key={source} className="text-2xl font-bold text-red">{current.claims.find((c) => c.text.startsWith(start))?.text ?? start}</p>;
+      })}
+      <p className="mt-2 text-lg">The lines were deleted or never logged. This is not a clean result.</p>
+    </section>
+  );
+}
+
+/** Unusual activity that nothing else marks as an attack. Kept apart from the three cards, and never hidden. */
+export function Review({ current, ...shared }: Shared & { current: Case }) {
+  const claims = current.claims.filter((c) => c.stage === "review");
+  if (!claims.length) return null;
+  return (
+    <Section title="Unusual, needs review"
+      intro="Not marked as an attack. It may be the real user, for example on a new device. A person should check.">
+      <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
+        {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
+      </div>
+    </Section>
+  );
+}
 
 export function Verdict({ current, previous, ...shared }: Props) {
   const before = new Map(previous?.claims.map((c) => [claimKey(c), c.status]));

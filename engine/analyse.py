@@ -1,4 +1,5 @@
 """Raw files in, full analysis out. No web code and no disk access here."""
+from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 
@@ -16,6 +17,22 @@ def analyse(files, now=None):
     """files: list of (name, bytes)."""
     *_, (_, result) = steps(files, now)
     return result
+
+
+def lost_logs(events, present):
+    """Logs that are absent, empty or mostly gone: {source: what is wrong}. The portal writes one line per action to
+    every log, so a log far shorter than the busiest one has lost most of its lines."""
+    lines = Counter(e.source for e in events)
+    busiest = max(lines.values(), default=0)
+    lost = {}
+    for source in ("auth", "file", "process", "network"):
+        if source not in present:
+            lost[source] = "was not supplied, or is not recognised"
+        elif not lines[source]:
+            lost[source] = "is empty or unreadable"
+        elif lines[source] < c.LOST_SHARE * busiest:
+            lost[source] = f"has only {lines[source]:,} readable lines, while another log has {busiest:,}"
+    return lost
 
 
 def steps(files, now=None):
@@ -44,15 +61,17 @@ def steps(files, now=None):
     yield "read", sum(r["events"] + len(r["bad_lines"]) for r in reports.values())
     present = [s for s in ("auth", "file", "process", "network") if s in used]
     clock_report = clocks.correct(events, present)
-    clock_ok = any(x["source"] == "network" and x["status"] == "corrected" for x in clock_report)
+    clock_status = next((x["status"] for x in clock_report if x["source"] == "network"), None)
+    clock_ok = clock_status == "corrected"
     yield "clocks", next((x["pairs"] for x in clock_report if x["source"] == "network"), 0)
     events.sort(key=lambda e: (e.when, e.source, e.line))
-    joined = actions.join(events, clock_ok)
-    scoring.score(joined, {e.source for e in events})  # an empty log cannot count against anyone
+    joined = actions.join(events, clock_ok or clock_status == "estimated")
+    lost = lost_logs(events, present)
+    waves = scoring.score(joined, {e.source for e in events} - set(lost))  # a lost log cannot count against anyone
     bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
     found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
     yield "gaps", len(found_gaps)
-    conclusions = claims.build(joined, found_gaps, touched)
+    conclusions = claims.build(joined, found_gaps, touched, waves, lost, clock_status)
     yield "claims", len(conclusions)
     gap_ids = {}
     for gap_id, group in touched.items():
@@ -61,6 +80,7 @@ def steps(files, now=None):
     yield "result", {
             "files": [reports[name] for name, _ in files],
             "suspicious_score": c.SUSPICIOUS,
+            "lost_logs": [{"source": s, "state": state} for s, state in lost.items()],
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],

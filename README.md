@@ -47,4 +47,8 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 ## Tests
 `venv\Scripts\python.exe -m pytest tests -q` and `npm --prefix web test`
 
+`venv\Scripts\python.exe tests/false_alarms.py 10` measures false alarms on 10 random synthetic weeks. Known false alarms:
+someone who mistypes a password twice or more on a new device, a person who tries a forgotten password about 12 times,
+and a broken password system. A right password on the first try from a new device is only "needs review", also when it is stolen.
+
 The logs, the reset command and the simulated parts are described in [DATA.md](DATA.md).

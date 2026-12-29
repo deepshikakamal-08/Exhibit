@@ -18,6 +18,13 @@ LOCAL_ZONE = timezone(timedelta(hours=5, minutes=30))  # auth.log has no zone, w
 # Clock check
 PAIR_WINDOW_S = 15 * 60  # auth and firewall lines further apart than this are never paired
 MIN_PAIRS = 3
+# Weaker check, by the pattern of times only, when the login log cannot give pairs
+MIN_TIME_MATCHES = 10
+MIN_TIME_SHARE = 0.5     # share of the lone events that must line up
+TIME_MATCH_LEAD = 3      # the best clock error must fit this many times better than any other
+
+LOST_SHARE = 0.5         # a log with fewer lines than this share of the busiest log counts as lost
+MAX_CITED = 20           # most actions listed as evidence for one claim
 
 SAME_ACTION_S = 2       # lines this close can describe the same action
 SILENCE_S = 10 * 60     # a quiet stretch in one log...
@@ -32,11 +39,16 @@ POINTS_MANY_FAILURES = 20
 POINTS_LOGIN_AFTER_FAILURES = 20
 POINTS_SEVERAL_USERS = 10
 POINTS_NO_AUTH_LINE = 20
+POINTS_MASS_GUESSING = 40
+POINTS_LOGIN_DURING_GUESSING = 40
 # Score: rarity points
 POINTS_NEW_ADDRESS = 25
 POINTS_RARE_HOUR = 15
 
 FAILURE_WINDOW_S = 10 * 60
+MANY_FAILURES = 3        # failed logins from one address in the window
+ACCOUNT_FAILURES = 10    # failed logins for one account in the window, from any address
+ALL_FAILURES = 30        # failed logins for all accounts together in the window, if they also outnumber logins that worked
 NEW_ADDRESS_S = 24 * 3600   # an address counts as new for a user for this long
 MIN_USER_HISTORY = 20       # earlier actions needed before "new address" means anything
 MIN_HISTORY = 100           # actions needed before "rare hour" means anything

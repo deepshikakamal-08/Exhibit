@@ -78,3 +78,11 @@ test("the clock sentence uses the measured values", () => {
   assert.equal(clockSentence(clock("corrected", 90, 4)), "Firewall clock 90 seconds slow, from 4 matching pairs");
   assert.equal(clockSentence(clock("not_verified", 0, 2)), "Firewall clock not verified: only 2 matching pairs found");
 });
+
+test("a claim that moves to review is the same claim, not a lost one", () => {
+  const claim = (stage: string, text: string, status = "corroborated") => ({ id: "c", stage, text, status, evidence: [], gaps: [], attack_ids: [], why: "" }) as unknown as Claim;
+  const texts = ["staff07 logged in at 29 Dec 2026 16:40:04 IST.", "staff07 changed a mark at 29 Dec 2026 16:40:08 IST."];
+  const before = { created_utc: "", claims: [claim("entry", texts[0]), claim("action", texts[1])] };
+  const after = { created_utc: "", claims: texts.map((t) => claim("review", t)) };
+  assert.deepEqual(compareRuns(before, after), []);
+});

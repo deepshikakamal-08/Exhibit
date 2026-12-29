@@ -9,11 +9,13 @@ export interface Change { stage: Stage; text: string; from: Status | null; to: S
 /** The same claim can be worded slightly differently between runs: counts, times and sizes change as lines come and go. */
 export function claimKey(c: Claim): string {
   let text = c.text;
-  if (c.stage !== "entry") {
+  // A claim can move between "review" and the cards when a sign of attack appears or is lost. It is still the same claim
+  const stage = c.stage !== "review" ? c.stage : / logged in at |^(The|Where the) login by /.test(text) ? "entry" : "action";
+  if (stage !== "entry") {
     // Merged claims list every time, for example "2 times at 15:52:12 and 15:52:19 IST on 29 Dec 2026"
     text = text.replace(/(,? \d+ times?)?,? at \d\d.*$/, "").replace("changed a mark", "changed marks");
   }
-  return `${c.stage}|${text
+  return `${stage}|${text
     .replace(/\b\d+ (failed login|time|evidence gap)s?\b/g, "# $1")
     .replace(/(# failed login from \S+) for: .*$/, "$1")
     .replace(/^# failed login using .* came from the same address/, "# failed login and a later login came from the same address")}`;
@@ -41,7 +43,7 @@ export function compareRuns(before: EarlierRun, after: EarlierRun): Change[] {
 }
 
 const HEADLINE: Record<Stage, string[]> = {
-  entry: ["T1078"], action: ["T1565.001", "T1560", "T1213"], impact: ["T1565.001"],
+  review: [], entry: ["T1110", "T1078"], action: ["T1565.001", "T1560", "T1213"], impact: ["T1565.001"],
 };
 
 /** The claim shown largest on a card. If the key fact is not supported, the card leads with what is not proven. */

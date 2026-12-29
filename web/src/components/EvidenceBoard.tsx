@@ -1,5 +1,5 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
+import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
 import { clockSentence, ist, istClock, istDay, SOURCE_LABEL } from "../lib/format.ts";
 import type { Case, LogEvent, Source } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
@@ -33,13 +33,14 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
     return current.actions.filter((a) => a.events.some((id) => cited.has(id))).length;
   }, [current]);
   // On a narrow screen the board keeps its spacing and scrolls sideways inside its frame
-  const columns = mainCount * COLUMN + 40;
+  const columns = (mainCount > MAX_COLUMNS ? 0 : mainCount) * COLUMN + 40;
   const width = Math.max(box, whole ? 0 : showClock ? 2 * columns + CUT : columns);
   const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock) : null), [current, box, width, whole, showClock]);
   const changed = useMemo(() => (before && !touched ? newlyMissing(before, current) : new Set<string>()), [before, current, touched]);
 
+  const suspicious = useMemo(() => current.events.some((e) => e.score >= current.suspicious_score), [current]);
   const clock = current.clocks.find((c) => c.source === "network");
-  const canShowClock = clock?.status === "corrected" && clock.clock_fix_s !== 0;
+  const canShowClock = (clock?.status === "corrected" || clock?.status === "estimated") && clock.clock_fix_s !== 0;
   const tab = (value: boolean, label: string) => (
     <button type="button" aria-pressed={whole === value} onClick={() => { setWhole(value); setShowClock(false); setTouched(true); }}
       className={`min-h-11 border-2 border-ink px-4 font-bold ${whole === value ? "bg-ink text-paper" : ""}`}>{label}</button>
@@ -49,7 +50,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
     <Section title="Evidence board" intro={board && !board.hasAttack
       ? "No record is suspicious, so every record is shown." : "Each column is one action, seen by up to four logs. Choose any mark to read it."}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
-        {board?.hasAttack && <div className="flex">{tab(false, "Attack window")}<span className="-ml-0.5">{tab(true, "All records")}</span></div>}
+        {board?.hasAttack && <div className="flex">{tab(false, suspicious ? "Attack window" : "Cited records")}<span className="-ml-0.5">{tab(true, "All records")}</span></div>}
         {canShowClock && board?.hasAttack !== false ? (
           <button type="button" role="switch" aria-checked={showClock} onClick={() => { setShowClock(!showClock); setWhole(false); setTouched(true); }}
             className="flex min-h-11 items-center gap-3 text-lg font-bold">
@@ -82,7 +83,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
             showClock={showClock && canShowClock} onOpen={onOpen} />}
         </div>
       </div>
-      <Legend timeOnly={!!board?.threads.some((t) => t.main && t.action.network_by_time_only)} spread={!whole && !!board?.hasAttack} />
+      <Legend timeOnly={!!board?.threads.some((t) => t.main && t.action.network_by_time_only)} spread={!whole && !!board?.hasAttack && !board.crowded} />
     </Section>
   );
 }
@@ -107,7 +108,8 @@ function Drawing({ board, changed, exhibits, selection, showClock, onOpen }: Dra
         {showClock && s === "network" && <path d={dots(main, R - 3, board.clockShift)} transform={`translate(0 ${y(s)})`} className="fill-none stroke-soft" strokeWidth="1.5" />}
         <g className={showClock && s === "network" ? "clock-slide" : ""} style={shift}>
           <Normal marks={normal} lane={s} width={board.width} onOpen={openEvent} />
-          {main.map((m) => (
+          {board.crowded && <Normal marks={main} lane={s} width={board.width} onOpen={openEvent} main />}
+          {!board.crowded && main.map((m) => (
             <Press key={m.event.id} label={`${name(m.event, exhibits)}, ${ist(m.event.time_utc)}`} onPress={() => openEvent(m.event)}>
               <circle cx={m.x} cy={y(s)} r={15} className="fill-transparent" />
               {chosen.has(m.event.id) && <circle cx={m.x} cy={y(s)} r={R + 4} className="fill-white stroke-ink" strokeWidth="2" />}
@@ -124,7 +126,8 @@ function Drawing({ board, changed, exhibits, selection, showClock, onOpen }: Dra
       {LANES.map((s) => <line key={s} x1={0} x2={board.width} y1={y(s)} y2={y(s)} className="stroke-rule" />)}
       <Axis board={board} />
       <path d={board.threads.filter((t) => !t.main).flatMap(solidParts).join("")} className="fill-none stroke-rule" />
-      {board.threads.map((t) => <ThreadLines key={t.action.id} thread={t} changed={changed} showClock={showClock} />)}
+      {board.crowded && <path d={board.threads.filter((t) => t.main).flatMap(solidParts).join("")} className="fill-none stroke-ink opacity-20" />}
+      {board.threads.filter((t) => !board.crowded || t.nodes.some((n) => n.missing)).map((t) => <ThreadLines key={t.action.id} thread={t} changed={changed} showClock={showClock} />)}
       {LANES.map(lane)}
       {board.rings.map((r) => {
         const isNew = changed.has(r.key);
@@ -167,8 +170,10 @@ function Press({ label, onPress, children }: { label: string; onPress: () => voi
 const dots = (marks: Mark[], r: number, dx = 0) =>
   marks.map((m) => `M${(m.x + dx - r).toFixed(1)} 0a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join("");
 
-function Normal({ marks, lane, width, onOpen }: { marks: Mark[]; lane: Source; width: number; onOpen: (e: LogEvent) => void }) {
-  const shape = useMemo(() => dots(marks, 3), [marks]);
+interface NormalProps { marks: Mark[]; lane: Source; width: number; onOpen: (e: LogEvent) => void; main?: boolean }
+
+function Normal({ marks, lane, width, onOpen, main }: NormalProps) {
+  const shape = useMemo(() => dots(marks, main ? 5 : 3), [marks, main]);
   function pick(e: MouseEvent<SVGRectElement>) {
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const nearest = marks.reduce<Mark | null>((a, b) => (!a || Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), null);
@@ -176,7 +181,7 @@ function Normal({ marks, lane, width, onOpen }: { marks: Mark[]; lane: Source; w
   }
   return (
     <>
-      <path d={shape} transform={`translate(0 ${y(lane)})`} className="fill-[#8a877e]" />
+      <path d={shape} transform={`translate(0 ${y(lane)})`} className={main ? "fill-ink" : "fill-[#8a877e]"} />
       {marks.length > 0 && <rect x={0} y={y(lane) - 14} width={width} height={28} className="cursor-pointer fill-transparent" onClick={pick} />}
     </>
   );

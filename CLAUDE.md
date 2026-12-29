@@ -4,6 +4,7 @@
 - Part A, fake exam portal: DONE
 - Part B, engine: DONE
 - Part D, fixes from the real phone test: DONE
+- Three failures from an outside review (lost log, new device, mass guessing): FIXED, tests in tests/test_review.py
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
@@ -32,13 +33,15 @@
 - Event: id, source (auth|file|process|network), host, user, raw_time, time_utc, clock_fix_s, record_no,
   action, object, src_ip, dst_ip, port, pid, ppid, score, reasons[], file, line, raw
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
-- Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
+- Claim: id, stage (entry|action|impact|review), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
 - Marks values are not logged, so any claim about old or new marks is not_proven.
 - A login and the address it came from are two claims, each with its own status.
 - A merged claim is only as strong as its weakest part. Never loosen a rule to improve a result.
+- A lost log (absent, empty, or under half the lines of the busiest log) is always said first. Never call that case clean.
+- A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
 - Unknown source: return an unknown value, never a guess.
 
 ### Engine layout (`venv\Scripts\python.exe -m engine`, http://127.0.0.1:8001)
@@ -46,6 +49,10 @@
   To add a format, write a module there and list it in `PARSERS`. Analysis code must never read a raw format.
 - `analyse.py` runs: `clocks.py` > `actions.py` (joins lines about the same action) > `scoring.py` > `gaps.py` > `claims.py`
 - `actions.py` `kind_of()` holds the portal's action words. A new source needs its words added there.
+- `guessing.py` finds many failed logins per account or in total, whatever the address. `scoring.py` sets each action's verdict.
+- `clocks.py` `estimate()` is the weaker clock check by time pattern, used only without enough login pairs. Status "estimated".
+- A claim lists at most the first and last 10 actions as evidence, and says so.
+- `tests/false_alarms.py` measures false alarms and misses on random weeks. Report its numbers, do not tune to them.
 - `cases.py` stores read-only originals and hashes. `api.py` is the web API. Limits and points are in `config.py`.
 - `tests/evaluate.py --sample` measures a run against the answer key and rewrites docs/sample_case.json.
 - ATT&CK IDs were checked on attack.mitre.org. T1070 is never claimed, because deletion is never proven.

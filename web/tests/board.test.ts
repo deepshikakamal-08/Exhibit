@@ -65,6 +65,12 @@ test("exhibits are numbered in time order and only for cited lines", () => {
   assert.deepEqual([...numberExhibits(current)], [["file-1", 1], ["auth-3", 2]]);
 });
 
+test("thousands of actions stay at their true time and inside the board", () => {
+  const board = buildBoard(make(Array.from({ length: 2000 }, (_, i) => ({ at: i, score: 45 }))), 1000, false, false);
+  assert.equal(board.crowded, true);
+  assert.ok(board.main.every((m, i, all) => m.x >= 0 && m.x <= 1000 && (i < 4 || m.x >= all[i - 4].x)));
+});
+
 test("spreading keeps the order and stays inside, and an empty case does not break the board", () => {
   const xs = spread([5, 5, 5, 98, 99], 100, 30);
   assert.ok(xs.every((x, i) => x >= 0 && x <= 100 && (!i || x > xs[i - 1])));
