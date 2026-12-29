@@ -1,4 +1,4 @@
-# Exhibit A — Team Zero Downtime (Ooty Hacks 2026)
+# Exhibit A — Team Zero Downtime (SECURATHON'26)
 
 ## 0. Status (update after each part)
 - Part A, fake exam portal: DONE
@@ -7,7 +7,9 @@
 - Three failures from an outside review (lost log, new device, mass guessing): FIXED, tests in tests/test_review.py
 - Fast tapping (extra missing records after one deleted line): FIXED, tests in tests/test_fast_taps.py
 - Facts kept apart from the assessment (cards say what happened, a box above says whether it looks like an attack): DONE
-- NEXT, not started: Defence Mode ("Challenge this" on each main finding)
+- Defence Mode ("Challenge this" on each main finding): IN PROGRESS
+  - Done: nothing yet
+  - Exact next step: write tests/test_defence.py, then engine/defence.py (rules only, reads the claims, never changes them)
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
