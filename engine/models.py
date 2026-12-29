@@ -72,5 +72,5 @@ class Claim:
     gaps: list
     attack_ids: list
     why: str = ""  # one line on why it has this status
-    topic: str = ""  # guessing | login | view | edit | download, for the main facts. A screen leads with these
+    topic: str = ""  # guessing | login | view | edit | download, for the main facts. A screen leads with these. ai_text: see instructions.py
     review: bool = False  # about unusual activity that nothing marks as an attack

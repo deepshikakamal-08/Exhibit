@@ -2,8 +2,9 @@
 from .models import LOG_NAMES, in_words
 
 
-def assess(actions, waves, lost):
-    """verdict: attack | review | nothing | unknown (a log is lost, so silence means nothing)."""
+def assess(actions, waves, lost, ai_text=False):
+    """verdict: attack | review | nothing | unknown (a log is lost, so silence means nothing).
+    ai_text: a line holds text that looks like an instruction to an AI. That needs a person, but is not a sign of guessing."""
     attack = [a for a in actions if a.verdict == "attack"]
     review = [a for a in actions if a.verdict == "review"]
     reasons = []
@@ -22,9 +23,13 @@ def assess(actions, waves, lost):
         note = "It may be the real user, for example on a new device. A person should check."
     elif lost:
         verdict, note = "unknown", "This is not a clean result. Nothing unusual was found in what remains, which shows very little."
+    elif ai_text:
+        verdict, note = "review", "No account behaves unusually, but a person should read these lines."
     else:
         verdict, reasons = "nothing", ["No activity in these logs breaks the rules for unusual behaviour."]
         note = "This does not show that nothing happened. Some deletions leave no trace."
+    if ai_text:
+        reasons.append("Some log text looks like an instruction to an AI.")
     if lost:
         logs = in_words([LOG_NAMES[s] for s in lost])
         reasons.append(f"The {logs} {'is' if len(lost) == 1 else 'are'} missing or incomplete, so part of this case cannot be judged.")
