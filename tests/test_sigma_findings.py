@@ -260,3 +260,15 @@ def test_long_lines_stay_fast():
     start = time.perf_counter()
     run(log)
     assert time.perf_counter() - start < 30
+
+
+def test_the_report_names_the_rule_and_its_author(use):
+    from engine.report import template
+    use(KEY)
+    log = quiet()
+    log.add(B, SYSMON, 13, 1, Image="x.exe", TargetObject="\\Run\\")
+    items = template.items({**run(log), "id": "x"})
+    lines = [x for x in items if "Startup key" in x["text"]]
+    assert {x["section"] for x in lines} == {"summary", "findings"}
+    for x in lines:
+        assert "lead, not proof" in x["why"] and "id-0 by Somebody, https://example.invalid/0" in x["why"] and "T1047" in x["why"] and x["attack_ids"] == []

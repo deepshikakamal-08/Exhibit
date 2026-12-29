@@ -21,11 +21,11 @@ export function Files({ current }: { current: Case }) {
             {f.other_kinds && f.other_kinds.length > 0 && (
               <details className="mt-2">
                 <summary className="min-h-11 cursor-pointer py-2 font-bold">
-                  {plural(f.other_events ?? 0, "more line")} of other kinds counted, not read
+                  {plural(f.other_events ?? 0, "more line")} of other kinds. {(f.checked_events ?? 0).toLocaleString("en-IN")} checked against the Sigma rules only, the rest only counted
                 </summary>
                 <ul className="grid gap-x-8 lg:grid-cols-2">
                   {f.other_kinds.map((k) => (
-                    <li key={`${k.log}|${k.event_id}`} className="[overflow-wrap:anywhere]"><b>{k.count.toLocaleString("en-IN")}</b> × event {k.event_id}, {k.log}</li>
+                    <li key={`${k.log}|${k.event_id}`} className="[overflow-wrap:anywhere]"><b>{k.count.toLocaleString("en-IN")}</b> × event {k.event_id}, {k.log}{k.checked && ", checked"}</li>
                   ))}
                 </ul>
               </details>

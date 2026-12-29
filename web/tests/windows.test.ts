@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildBoard } from "../src/lib/board.ts";
-import { headline } from "../src/lib/compare.ts";
+import { claimKey, headline, onCards, ruleMatches } from "../src/lib/compare.ts";
 import { clockLine, logName } from "../src/lib/format.ts";
 import type { Case, Claim, Clock } from "../src/lib/types.ts";
 
@@ -34,4 +34,20 @@ test("the cards lead with the started program and the new account", () => {
     { stage: "impact", topic: "account", status: "single_source" }] as Claim[];
   assert.equal(headline(claims, "action"), claims[1]);
   assert.equal(headline(claims, "impact"), claims[2]);
+});
+
+const match = (id: string, text: string) => ({ stage: "action", topic: "sigma", review: true, status: "corroborated", text, rule: { id } }) as Claim;
+
+test("a rule match is never on the cards", () => {
+  for (const verdict of ["attack", "review"]) {
+    const current = { assessment: { verdict }, claims: [match("a", "x"), { stage: "action", topic: "program", review: false } as Claim] } as unknown as Case;
+    assert.deepEqual(onCards(current).map((c) => c.topic), ["program"]);
+    assert.equal(ruleMatches(current).length, 1);
+  }
+});
+
+test("a rule match is the same one when only counts and times change", () => {
+  const key = (id: string, n: string, end: string) => claimKey(match(id, `The Sigma rule "Task at 00:00" matches ${n} on PC by ada ${end}.`));
+  assert.equal(key("a", "1 line", "at 22 Oct 2020 13:59:52 IST"), key("a", "1,200 lines", "between 22 Oct 2020 13:59:52 and 14:00:01 IST"));
+  assert.notEqual(key("a", "1 line", "at 22 Oct 2020 13:59:52 IST"), key("b", "1 line", "at 22 Oct 2020 13:59:52 IST"));
 });

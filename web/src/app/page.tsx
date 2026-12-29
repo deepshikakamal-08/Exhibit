@@ -13,7 +13,7 @@ import { Report } from "../components/Report.tsx";
 import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
-import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict, WorthALook } from "../components/Verdict.tsx";
+import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, RuleMatches, Verdict, WorthALook } from "../components/Verdict.tsx";
 import { getCase, getLines, getMissing, investigate, writeReport } from "../lib/api.ts";
 import { withMissing } from "../lib/board.ts";
 import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
@@ -224,6 +224,7 @@ export default function Page() {
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}
                 selected={selected} onOpen={openHere} {...ask} />
               <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
+              <RuleMatches key={`r-${current.id}`} current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
               <WorthALook current={current} onOpen={openHere} {...ask} />
               {defence && questioned && (
                 <ChallengePanel ref={panel} text={questioned} status={accused?.status} challenge={defence} events={events} onOpen={(s) => open(s, "challenge")} onClose={() => setChallenged(null)} />

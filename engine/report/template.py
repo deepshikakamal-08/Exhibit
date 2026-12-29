@@ -14,6 +14,7 @@ LEAD = {"entry": ("guessing", "spraying", "login"), "action": ("edit", "download
         "impact": ("edit", "download", "account")}  # as on the cards
 SAME_IN_A_ROW = 4   # this many equal actions in a row become one line of the timeline
 MAX_TIMELINE = 60
+MOST_RULES = 2      # matches of public rules in the summary, critical ones first
 MOST_UNUSUAL = 4    # unusual amounts and hours in the summary. All of them are in the findings
 NO_ML = {"state": "", "text": "", "notes": []}  # cases stored before ML was added
 VERDICT = {
@@ -38,17 +39,22 @@ def items(case):
 
     def add_claim(section, x):
         add(section, x["text"], x["status"], claims=[x["id"]], **{k: x[k] for k in ("why", "evidence", "gaps", "attack_ids")})
+        if rule := x.get("rule"):  # the licence of the public rules asks for this
+            found[-1]["why"] += f" Sigma rule {rule['id']} by {rule['author']}, {rule['link']}"
+            if rule["attack_ids"]:
+                found[-1]["why"] += f". The rule names ATT&CK {in_words(rule['attack_ids'])}."
 
     add("summary", VERDICT[case["assessment"]["verdict"]])
     lost = [x for x in claims if any(x["text"].startswith(f"The {LOG_NAMES[s['source']]} {s['state']}.") for s in case["lost_logs"])]
     main = [x for x in claims if case["assessment"]["verdict"] != "attack" or not x["review"]]
-    leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] != instructions.TOPIC], stage) for stage in LEAD]
+    leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] not in (instructions.TOPIC, "sigma")], stage) for stage in LEAD]
     hidden = [x for x in claims if x["topic"] == instructions.TOPIC]
     unusual = [x for x in main if x["topic"] == "unusual"][:MOST_UNUSUAL]
+    matches = [x for x in claims if x["topic"] == "sigma"][:MOST_RULES]
     second = case.get("ml", NO_ML)
     if second["state"] == "agree":
         add("summary", second["text"])
-    for x in {x["id"]: x for x in [*lost, *unusual, *leads, *hidden] if x}.values():
+    for x in {x["id"]: x for x in [*lost, *unusual, *leads, *matches, *hidden] if x}.values():
         add_claim("summary", x)
     open_claims = [x for x in claims if x["status"] == "not_proven"]
     if len(open_claims) < len(claims):

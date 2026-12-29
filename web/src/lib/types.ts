@@ -25,7 +25,12 @@ export interface Claim {
   evidence: string[]; gaps: string[]; attack_ids: string[]; why: string;
   topic: string;   // guessing | login | view | edit | download, for the main facts. unusual: an amount or hour that stands out. ai_text: text that looks like an instruction to an AI
   review: boolean; // about unusual activity that nothing marks as an attack
+  rule?: SigmaRule; // topic sigma: the public rule behind it
 }
+
+/** What the author of a public detection rule says about it. See engine/windows/sigma */
+export interface SigmaRule { title: string; id: string; author: string; level: "high" | "critical"; link: string; attack_ids: string[]; innocent: string[] }
+export interface SigmaUse { loaded: number; skipped: number; reasons: { text: string; count: number }[]; commit: string; problem: string; unchecked: number; left_out: number }
 
 export interface Clock {
   source: Source; status: "reference" | "assumed" | "corrected" | "estimated" | "not_verified";
@@ -35,7 +40,7 @@ export interface Clock {
 
 export interface CaseFile {
   name: string; source: Source | "unknown"; events: number; size: number; note?: string;
-  other_events?: number; other_kinds?: { log: string; event_id: number; count: number }[]; copies?: number; // Windows event files
+  other_events?: number; checked_events?: number; other_kinds?: { log: string; event_id: number; count: number; checked?: boolean }[]; copies?: number; // Windows event files
   bad_lines: { line: number; reason: string; raw: string }[]; // the first 50
   bad_lines_total: number;
   sha256: string; sha256_now: string | null; hash_ok: boolean;
@@ -78,6 +83,7 @@ export interface Case {
   kind?: "windows"; // absent for exam portal logs
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
+  sigma?: SigmaUse; // Windows event files
   ml?: SecondOpinion; // absent in cases stored before ML was added
   // The browser gets the findings and the lines they need. All other lines come in pages. See engine/brief.py
   counts: { events: number; flagged: number; gaps: number; actions: number; sources: Partial<Record<Source, number>> };

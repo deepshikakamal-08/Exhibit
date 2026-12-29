@@ -13,6 +13,10 @@ export function claimKey(c: Claim): string {
     // "staff02 changed marks 40 times in 4 minutes on 28 Dec 2026. ...": who, what, which day, and which kind. The numbers may change
     return `unusual|${text.replace(/ \d.*$/, "")}|${/\d\d [A-Z][a-z]{2} \d{4}/.exec(text)?.[0]}|${text.includes("nobody works")}`;
   }
+  if (c.topic === "sigma") {
+    // The same rule, computer and account. The title of a rule may itself hold numbers or times
+    return `sigma|${c.rule?.id}|${text.slice(text.lastIndexOf('" matches')).replace(/ [\d,]+ (program start|line)s?/, "").replace(/ (at|between) \d\d.*$/, "")}`;
+  }
   if (c.stage !== "entry") {
     // Merged claims list every time, for example "2 times at 15:52:12 and 15:52:19 IST on 29 Dec 2026"
     text = text.replace(/(,? \d+ times?)?,? (at|between) \d\d.*$/, "").replace("changed a mark", "changed marks");
@@ -62,6 +66,9 @@ export function headline(claims: Claim[], stage: Stage): Claim | undefined {
 /** Text that looks like an instruction to an AI has a section of its own, whatever the assessment is. */
 export const aiText = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "ai_text");
 
+/** Matches of public rules are leads. They have a section of their own, so nobody reads them as what happened. */
+export const ruleMatches = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "sigma");
+
 /** The cards tell one story. Next to a likely attack, unusual activity by others is shown in its own section. */
 export const onCards = (c: Case): Claim[] =>
-  c.claims.filter((x) => x.topic !== "ai_text" && (c.assessment.verdict !== "attack" || !x.review));
+  c.claims.filter((x) => x.topic !== "ai_text" && x.topic !== "sigma" && (c.assessment.verdict !== "attack" || !x.review));

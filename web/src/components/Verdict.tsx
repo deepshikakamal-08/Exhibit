@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { aiText, claimKey, type EarlierRun, headline, onCards } from "../lib/compare.ts";
+import { aiText, claimKey, type EarlierRun, headline, onCards, ruleMatches } from "../lib/compare.ts";
 import { ATTACK_NAME, plural, SOURCE_LABEL, stages, STATUS_LABEL, VERDICT_LABEL } from "../lib/format.ts";
-import type { Case, Claim, LogEvent, Status } from "../lib/types.ts";
+import type { Case, Claim, LogEvent, SigmaRule, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
-import { Section } from "./Section.tsx";
+import { Section, TextButton } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 
 const CHIPS = 4;
+const FIRST_MATCHES = 6;
 
 interface Shared {
   events: Map<string, LogEvent>; exhibits: Map<string, number>; selected: Selection | null; onOpen: (s: Selection) => void;
@@ -56,7 +57,7 @@ export function Assessment({ current }: { current: Case }) {
 
 /** Unusual activity by others in a case that also holds a likely attack. Kept apart, so nobody is mixed up with it. */
 export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) {
-  const claims = current.claims.filter((c) => c.review && c.topic !== "ai_text");
+  const claims = current.claims.filter((c) => c.review && c.topic !== "ai_text" && c.topic !== "sigma");
   if (current.assessment.verdict !== "attack" || !claims.length) return null;
   return (
     <Section title="Also unusual, needs review"
@@ -65,6 +66,45 @@ export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) 
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>
     </Section>
+  );
+}
+
+/** Lines that match a public Sigma rule. The link is plain text, because this screen has no way out to the internet. */
+export function RuleMatches({ current, ...shared }: Shared & { current: Case }) {
+  const [all, setAll] = useState(false);
+  const { sigma } = current;
+  if (!sigma) return null; // exam portal logs, and cases stored before the rules were added
+  const claims = ruleMatches(current);
+  const used = sigma.problem || `${sigma.loaded.toLocaleString("en-IN")} public Sigma rules were checked, ${sigma.skipped.toLocaleString("en-IN")} could not be used.`;
+  return (
+    <Section title="Matches of public rules" intro={<><b className="text-ink">A rule match is a lead, not proof.</b> {claims.length ? "Administrators and installers cause many of them. " : "No rule matches. This does not show that nothing happened. "}{used}</>}>
+      {claims.length > 0 && (
+        <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
+          {claims.slice(0, all ? undefined : FIRST_MATCHES).map((c) => (
+            <div key={c.id}>
+              <Finding claim={c} {...shared} />
+              {c.rule && <RuleSource rule={c.rule} />}
+            </div>
+          ))}
+        </div>
+      )}
+      {claims.length > FIRST_MATCHES && <TextButton onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${claims.length - FIRST_MATCHES} more`}</TextButton>}
+      {sigma.left_out > 0 && <p className="mt-3 text-lg">{sigma.left_out.toLocaleString("en-IN")} more are left out here.</p>}
+      {sigma.unchecked > 0 && <p className="mt-3 text-lg">{plural(sigma.unchecked, "line")} not checked, because the time for it was used up.</p>}
+    </Section>
+  );
+}
+
+function RuleSource({ rule }: { rule: SigmaRule }) {
+  const rows = [["Level", rule.level], ["ATT&CK", rule.attack_ids.join(", ") || "none given"], ["Known to be innocent", rule.innocent.join(". ") || "nothing given"],
+    ["Author", rule.author], ["Rule ID", rule.id], ["Source", rule.link]];
+  return (
+    <details className="px-5 pb-5">
+      <summary className="min-h-11 cursor-pointer py-2 text-lg [overflow-wrap:anywhere]"><b>Sigma rule</b> by {rule.author}{rule.attack_ids.length > 0 && `, ${rule.attack_ids.join(", ")}`}</summary>
+      <dl className="grid gap-x-4 gap-y-1 text-base sm:grid-cols-[max-content_minmax(0,1fr)]">
+        {rows.map(([name, value]) => <div key={name} className="contents"><dt className="text-soft">{name}</dt><dd className="[overflow-wrap:anywhere]">{value}</dd></div>)}
+      </dl>
+    </details>
   );
 }
 
