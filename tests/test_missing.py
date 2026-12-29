@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 import scale
 import weeks
+from conftest import ENGINE
 from fastapi.testclient import TestClient
 
 from engine import api, cases, config, store
@@ -19,7 +20,7 @@ def base(request, tmp_path_factory):
     folder = tmp_path_factory.mktemp("base")
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(config, "CASES", folder)
-        client = TestClient(api.app)
+        client = TestClient(api.app, base_url=ENGINE)
         yield client, logs, send(client, logs), folder
 
 
@@ -113,7 +114,7 @@ def test_one_edited_and_one_deleted_side_by_side(base):
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CASES", tmp_path / "cases")
     monkeypatch.setattr(cases, "_unsaved", {})
-    return TestClient(api.app)
+    return TestClient(api.app, base_url=ENGINE)
 
 
 def auth(*rows):

@@ -84,7 +84,7 @@ def measure(folder):
               "save_s": round(sum(wrote), 1), "steps_s": steps, "memory_mb": peak_mb(), "memory_before_mb": before, "saved": value["saved"],
               "verdict": value["assessment"]["verdict"], "findings": len(value["claims"]), "gaps": value["counts"]["gaps"], "ml": value["ml"]["text"]}
     result["database_mb"] = round((config.CASES / config.DATABASE).stat().st_size / 1e6, 1)
-    client = TestClient(api.app)
+    client = TestClient(api.app, base_url="http://127.0.0.1:8001")
     case = value["id"]
     result["open_ms"], opened = timed(lambda: client.get(f"/cases/{case}?short=true"), 3)
     result["first_page_kb"] = round(len(opened.content) / 1000)

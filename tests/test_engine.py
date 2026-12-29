@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from conftest import ENGINE
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -416,7 +417,7 @@ def test_renamed_file_is_recognised_by_content():
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CASES", tmp_path / "cases")
     monkeypatch.setattr(config, "LIVE", tmp_path / "live")
-    return TestClient(app)
+    return TestClient(app, base_url=ENGINE)
 
 
 def upload(client, logs):

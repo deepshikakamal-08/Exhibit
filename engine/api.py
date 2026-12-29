@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from . import cases, report
 from . import config as c
 from .analyse import CaseError
+from .guard import OnlyThisLaptop
 from .search import SearchError
 
 mimetypes.add_type("text/javascript", ".js")  # some Windows setups register .js as plain text
@@ -25,6 +26,7 @@ class PlainJson(JSONResponse):
 
 
 app = FastAPI(title="Exhibit A engine", default_response_class=PlainJson)
+app.add_middleware(OnlyThisLaptop)
 
 
 def answer(get_files, stream, short):

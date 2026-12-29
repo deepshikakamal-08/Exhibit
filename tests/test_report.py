@@ -4,6 +4,7 @@ import logging
 import time
 
 import pytest
+from conftest import ENGINE
 from fastapi.testclient import TestClient
 from test_defence import WORK, failed
 from test_engine import PHONE, REAL_CASE, attack, clean, phone, run, without  # noqa: F401
@@ -130,14 +131,14 @@ def test_the_key_is_never_shown(attack, monkeypatch, caplog, capfd):  # noqa: F8
     caplog.set_level(logging.DEBUG)
     requests = fake_ai(monkeypatch)
     case = stored(attack)
-    answered = TestClient(app).post(f"/cases/{case['id']}/report").text
+    answered = TestClient(app, base_url=ENGINE).post(f"/cases/{case['id']}/report").text
     assert requests[0][0] == KEY and KEY not in requests[0][1]  # only in the header
     files = "".join(p.read_text(errors="replace") for p in config.CASES.rglob("*") if p.is_file())
     assert KEY not in answered + files + caplog.text + "".join(capfd.readouterr())
 
 
 def test_unknown_case():
-    assert TestClient(app).post("/cases/0123456789abcdef/report").status_code == 404
+    assert TestClient(app, base_url=ENGINE).post("/cases/0123456789abcdef/report").status_code == 404
 
 
 # ---------- what leaves the laptop ----------

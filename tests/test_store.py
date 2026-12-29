@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import weeks
+from conftest import ENGINE
 from fastapi.testclient import TestClient
 from test_windows import story
 
@@ -25,7 +26,7 @@ HOSTILE = "' OR 1=1; DROP TABLE events; --"
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CASES", tmp_path / "cases")
     monkeypatch.setattr(cases, "_unsaved", {})
-    return TestClient(api.app)
+    return TestClient(api.app, base_url=ENGINE)
 
 
 @pytest.fixture(scope="module")
@@ -33,7 +34,7 @@ def stored(tmp_path_factory):
     """One saved week for all tests that only read. Returns (client, short case, full case)."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(config, "CASES", tmp_path_factory.mktemp("stored"))
-        reader = TestClient(api.app)
+        reader = TestClient(api.app, base_url=ENGINE)
         case = send(reader, WEEK)
         folder = config.CASES
         yield reader, case, reader.get(f"/cases/{case['id']}").json(), folder

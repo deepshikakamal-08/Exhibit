@@ -21,6 +21,7 @@
   Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. The user decided to merge without running them. Never claim a result on unseen data
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
+- Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -107,6 +108,8 @@
   `data/cases/exhibit.db`). It stores what the engine returned and decides nothing: a stored case must equal the result of `analyse()`.
   Values go into SQL as parameters only, and a test reads the code to check it. One case is one transaction, written after its originals.
   If saving fails, the same tables are used in memory for the last case, with `saved: false`. Change `VERSION` when a table changes.
+- `guard.py` refuses every request whose Host is not 127.0.0.1 or localhost with the port in use, and every POST from another Origin.
+  The portal has no such check, because phones must reach it. Test clients need `base_url=ENGINE` from `tests/conftest.py`.
 - `missing.py` lists the lines of the previous run that are gone, for the screen only (`GET /cases/{id}/missing?before=`). It runs after both
   cases are finished and only reads them. An edited line is not a deleted one. It may never feed the analysis, a claim or a label.
 - `brief.py` chooses what the browser gets first (`?short=true`). `search.py` reads a search and returns values, never SQL.

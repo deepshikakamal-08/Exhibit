@@ -5,6 +5,7 @@ import random
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from conftest import ENGINE
 from fastapi.testclient import TestClient
 
 from engine import cases, config, report, windows
@@ -261,7 +262,7 @@ def test_findings_never_go_to_the_ai(tmp_path, monkeypatch):
 # ---------- the larger limit is for this format only ----------
 
 def upload(name, data):
-    return TestClient(app).post("/cases", files=[("files", (name, io.BytesIO(data)))])
+    return TestClient(app, base_url=ENGINE).post("/cases", files=[("files", (name, io.BytesIO(data)))])
 
 
 def test_only_a_windows_file_may_be_larger(tmp_path, monkeypatch):

@@ -4,6 +4,8 @@ import pytest
 from engine import config
 from engine.report import gemini
 
+ENGINE = "http://127.0.0.1:8001"  # the address test clients use. Nothing is sent to it: they call the app directly
+
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch, tmp_path_factory):
