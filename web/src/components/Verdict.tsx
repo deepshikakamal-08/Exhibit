@@ -10,6 +10,7 @@ const CHIPS = 4;
 
 interface Shared {
   events: Map<string, LogEvent>; exhibits: Map<string, number>; selected: Selection | null; onOpen: (s: Selection) => void;
+  challenges: Set<string>; challenged: string | null; onChallenge: (claimId: string) => void;
 }
 interface Props extends Shared { current: Case; previous: EarlierRun | null }
 
@@ -108,7 +109,7 @@ function Card({ title, main, mainWas, rest, was, ...shared }: CardProps) {
   );
 }
 
-function Finding({ claim, was, large, events, exhibits, selected, onOpen }: Shared & { claim: Claim; was?: Status; large?: boolean }) {
+function Finding({ claim, was, large, events, exhibits, selected, onOpen, challenges, challenged, onChallenge }: Shared & { claim: Claim; was?: Status; large?: boolean }) {
   const isOpen = selected?.title === claim.text;
   const cited = [...claim.evidence].sort((a, b) => exhibits.get(a)! - exhibits.get(b)!).slice(0, claim.evidence.length > CHIPS + 1 ? CHIPS : undefined);
   const link = "min-h-11 px-2 -mx-2 underline decoration-1 underline-offset-4 hover:decoration-2";
@@ -145,6 +146,12 @@ function Finding({ claim, was, large, events, exhibits, selected, onOpen }: Shar
           </button>
         )}
       </div>
+      {challenges.has(claim.id) && (
+        <button type="button" aria-expanded={challenged === claim.id} onClick={() => onChallenge(claim.id)}
+          className={`mt-3 min-h-11 border-2 border-ink px-4 text-lg font-bold ${challenged === claim.id ? "bg-ink text-paper" : "hover:bg-paper"}`}>
+          Challenge this
+        </button>
+      )}
     </div>
   );
 }

@@ -50,10 +50,16 @@ export interface LiveLog { name: string; source: Source; found: boolean; lines: 
 /** A log that is absent, empty or mostly gone, and what is wrong with it. */
 export interface LostLog { source: Source; state: string }
 
+/** Defence Mode: one innocent explanation, and what the logs say about it. `settle` is empty when it is ruled out. */
+export interface Explanation {
+  name: string; state: "fits" | "weakened" | "ruled_out"; why: string; evidence: string[]; settle: string;
+}
+export interface Challenge { claim: string; explanations: Explanation[]; not_relevant: string[] }
+
 /** Was it an attack? A judgement, kept apart from the claims. "unknown": a log is lost. */
 export interface Assessment { verdict: "attack" | "review" | "nothing" | "unknown"; reasons: string[]; note: string }
 
 export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
-  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; actions: Action[]; assessment: Assessment;
+  files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
 }

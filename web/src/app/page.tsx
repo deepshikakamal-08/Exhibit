@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChallengePanel } from "../components/ChallengePanel.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { ClockStrip } from "../components/ClockStrip.tsx";
 import { Evidence, type Selection } from "../components/Evidence.tsx";
@@ -34,12 +35,16 @@ export default function Page() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [opened, setOpened] = useState(0);
+  const [challenged, setChallenged] = useState<string | null>(null); // the claim being challenged
+  const [asked, setAsked] = useState(0);
   const evidence = useRef<HTMLElement>(null);
+  const panel = useRef<HTMLElement>(null);
 
   function show(result: Case, earlier: EarlierRun | null, before: Case | null) {
     setPrevious(earlier);
     setJustBefore(before);
     setCurrent(result);
+    setChallenged(null); // claim ids belong to one run
     const first = headline(onCards(result), "entry");
     setSelected(first ? claimSelection(first) : null);
   }
@@ -93,8 +98,23 @@ export default function Page() {
     evidence.current?.focus({ preventScroll: true });
   }, [opened]);
 
+  function challenge(claimId: string) {
+    setChallenged(challenged === claimId ? null : claimId);
+    setAsked((n) => n + 1);
+  }
+  useEffect(() => {
+    if (!asked) return;
+    panel.current?.scrollIntoView({ block: "start" });
+    panel.current?.focus({ preventScroll: true });
+  }, [asked]);
+
   const events = useMemo(() => new Map(current?.events.map((e) => [e.id, e])), [current]);
   const exhibits = useMemo(() => (current ? numberExhibits(current) : new Map<string, number>()), [current]);
+
+  const challenges = useMemo(() => new Set(current?.challenges.map((x) => x.claim)), [current]);
+  const defence = current?.challenges.find((x) => x.claim === challenged);
+  const accused = current?.claims.find((c) => c.id === challenged);
+  const ask = { challenges, challenged, onChallenge: challenge };
 
   return (
     <div className="mx-auto min-h-screen max-w-[1360px] bg-paper px-4 pb-16 sm:px-8 lg:px-12 2xl:max-w-[1780px]">
@@ -116,11 +136,15 @@ export default function Page() {
               <LostLogs current={current} />
               <Assessment current={current} />
               <Verdict key={`v-${current.id}`} current={current} previous={previous} events={events} exhibits={exhibits}
-                selected={selected} onOpen={open} />
-              <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={open} />
+                selected={selected} onOpen={open} {...ask} />
+              <AlsoUnusual current={current} events={events} exhibits={exhibits} selected={selected} onOpen={open} {...ask} />
+              {defence && accused && (
+                <ChallengePanel ref={panel} claim={accused} challenge={defence} events={events} onOpen={open} onClose={() => setChallenged(null)} />
+              )}
               <EvidenceBoard key={`b-${current.id}`} current={current} before={justBefore} exhibits={exhibits}
                 selection={selected} onOpen={open} />
-              <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={open} />
+              <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={open}
+                onBack={defence && (() => setAsked((n) => n + 1))} />
               {previous && <Changes key={current.id} before={previous} after={current} />}
               <Gaps current={current} events={events} onOpen={open} />
               <Timeline key={`t-${current.id}`} current={current} onOpen={open} />
