@@ -51,6 +51,7 @@ def test_only_ml_flags_it_gives_a_quiet_note_with_numbers():
     assert changes["value"] >= 60 and changes["usual"] < changes["often_up_to"] < 20
     assert "staff03" in note["text"] and str(changes["value"]) in note["text"]
     assert note["evidence"] and set(note["evidence"]) <= {e["id"] for e in result["events"]}
+    assert "on 3 of 6 other days" in note["habit"]  # the four busy days, also if one of them has an ordinary download
     assert "status" not in note  # a note is not a finding and has no proof label
 
 

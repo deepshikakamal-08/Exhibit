@@ -32,9 +32,9 @@ def combine(actions, verdict, opinion):
 
 
 def is_normal(session):
-    """What an account does on at least half of its other days, or what several colleagues did on the same day, such as an exam day."""
+    """What an account does on most of its other days, or what several colleagues did on the same day, such as an exam day."""
     same, days = session.other_days
-    return days >= c.COMPARE_DAYS and same * 2 >= days or session.colleagues >= c.BUSY_COLLEAGUES
+    return days >= c.COMPARE_DAYS and same * 2 > days or session.colleagues >= c.BUSY_COLLEAGUES
 
 
 def note(number, session):
@@ -46,7 +46,7 @@ def note(number, session):
     parts = [f"{x['name'].lower()} {x['value']:,}, usually {x['usual']:,} and rarely above {x['often_up_to']:,}" for x in numbers]
     title = f"Work of {session.user} on {start:%d %b %Y} from {start:%H:%M} to {end:%H:%M} IST"
     same, days = session.other_days
-    habit = f"{session.user} did about the same on {same:,} of {days:,} other days." if days else "There is no other day to compare with."
+    habit = f"{session.user} did much the same on {same:,} of {days:,} other days." if days else "There is no other day to compare with."
     text = f"{title} differs from normal sessions of other staff: {'; '.join(parts)}. {habit}"
     work = [a for a in session.actions if a.kind in ("edit", "download")] or session.actions
     if len(work) > c.MAX_CITED:

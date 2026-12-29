@@ -25,8 +25,8 @@ class Session:
     numbers: tuple = ()  # one value for each of NAMES
     normal: tuple = ()   # (usual, often up to) for each of NAMES, in the sessions the forest learned from
     high: tuple = ()     # the NAMES that are above "often up to"
-    far: bool = False    # changes, downloads or hours are far above it, not just a little
-    other_days: tuple = (0, 0)  # (other days with the same, other days)
+    far: tuple = ()      # those of changes, downloads and hours that are far above it, not just a little
+    other_days: tuple = (0, 0)  # (other days on which the account did the same, its other days)
     colleagues: int = 0  # other accounts that did about the same on the same day
 
 
@@ -50,13 +50,19 @@ def find(actions):
     found = []
     for learn, judged in pairs:
         forest = IsolationForest(n_estimators=c.ML_TREES, max_samples=min(c.ML_SAMPLE, len(learn)), random_state=c.ML_SEED)
-        found += [s for s, score in judge(forest, learn, judged) if score >= c.ML_LIMIT and s.far]
-    of_day = defaultdict(list)
+        found += judge(forest, learn, judged)
+    _compare_days([s for s, _ in found])
+    return {"text": "", "sessions": sorted((s for s, score in found if score >= c.ML_LIMIT and s.far), key=lambda s: s.actions[0].when)}
+
+
+def _compare_days(sessions):
+    """For what is far from normal in a session: on how many other days the account did the same, and how many colleagues did it that day."""
     for s in sessions:
-        of_day[_date(s)].append(s)
-    for s in found:
-        s.colleagues = len({o.user for o in of_day[_date(s)] if o.user != s.user and o.numbers and _same(o.numbers, s.numbers)})
-    return {"text": "", "sessions": sorted(found, key=lambda s: s.actions[0].when)}
+        if s.far:
+            alike = [o for o in sessions if all(_same(o.numbers, s.numbers, i) for i in s.far)]
+            days = {_date(o) for o in sessions if o.user == s.user} - {_date(s)}
+            s.other_days = len({_date(o) for o in alike if o.user == s.user} - {_date(s)}), len(days)
+            s.colleagues = len({o.user for o in alike if o.user != s.user and _date(o) == _date(s)})
 
 
 def load():
@@ -77,17 +83,18 @@ def judge(forest, learn, judged):
     """Trains on `learn` and returns (session, score) for `judged`. Score: 0 to 1, higher is more unusual."""
     middle = _middle(learn)
     known, new = _table(learn, middle), _table(judged, middle)
-    forest.fit([row for row, _ in known])
-    columns = [sorted(column) for column in zip(*(row for row, _ in known))]
+    forest.fit(known)
+    columns = [sorted(column) for column in zip(*known)]
     normal = tuple((column[len(column) // 2], column[int(len(column) * c.ML_OFTEN)]) for column in columns)
-    scores = -forest.score_samples([row for row, _ in new])
-    for s, (row, days) in zip(judged, new):
-        s.numbers, s.normal, s.other_days = row, normal, days
+    scores = -forest.score_samples(new)
+    for s, row in zip(judged, new):
+        s.numbers, s.normal = row, normal
         s.high = tuple(i for i, (value, (_, often)) in enumerate(zip(row, normal)) if value > often)
         # A forest gives a long normal session almost the same score as 50 changes, because both lie outside what it has seen.
         # So a high score is not enough: the numbers must also be far from normal, by the same limits as in outliers.py
-        s.far = (any(row[i] >= max(least, c.AMOUNT_TIMES * normal[i][1]) for i, least in zip((CHANGES, DOWNLOADS), c.AMOUNT_LEAST.values()))
-                 or row[AWAY] >= normal[AWAY][1] + c.HOUR_NEAR_MIN / 60)
+        s.far = tuple(i for i, least in zip((CHANGES, DOWNLOADS), c.AMOUNT_LEAST.values()) if row[i] >= max(least, c.AMOUNT_TIMES * normal[i][1]))
+        if row[AWAY] >= normal[AWAY][1] + c.HOUR_NEAR_MIN / 60:
+            s.far += (AWAY,)
     return list(zip(judged, scores.tolist()))
 
 
@@ -117,7 +124,7 @@ def _middle(sessions):
 
 
 def _table(sessions, middle):
-    """For each session: its numbers, and (other days with the same, other days)."""
+    """The numbers of each session, one for each of NAMES."""
     rows, of = [], defaultdict(lambda: defaultdict(list))
     for s in sessions:
         kinds = [a.kind for a in s.actions]
@@ -133,9 +140,9 @@ def _table(sessions, middle):
     table = []
     for s, row in zip(sessions, rows):
         days = [found for day, found in of[s.user].items() if day != _date(s)]
-        same = sum(any(_same(other, row) for other in found) for found in days)
+        same = sum(any(all(_same(other, row, i) for i in (CHANGES, DOWNLOADS, AWAY)) for other in found) for found in days)
         # Without other days there is nothing to say, so it does not count against anyone
-        table.append(((*row, round(100 * (1 - same / len(days))) if days else 0), (same, len(days))))
+        table.append((*row, round(100 * (1 - same / len(days))) if days else 0))
     return table
 
 
@@ -143,7 +150,6 @@ def _date(session) -> datetime:
     return session.actions[0].when.astimezone(c.LOCAL_ZONE).date()
 
 
-def _same(other, row):
-    """At least half as many changes and downloads, and not much closer to the middle of the day."""
-    return (other[CHANGES] * 2 >= row[CHANGES] and other[DOWNLOADS] * 2 >= row[DOWNLOADS]
-            and other[AWAY] + c.HOUR_NEAR_MIN / 60 >= row[AWAY])
+def _same(other, row, i):
+    """At least half as many changes or downloads. For hours: not much closer to the middle of the day."""
+    return other[i] + c.HOUR_NEAR_MIN / 60 >= row[i] if i == AWAY else other[i] * 2 >= row[i]

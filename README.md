@@ -85,6 +85,9 @@ On the free tier Google may use requests to improve its products, which is one m
 ## Tests
 `venv\Scripts\python.exe -m pytest tests -q` and `npm --prefix web test`
 
+**Hybrid scoring.** Fixed rules always decide. A small ML model (Isolation Forest, offline) gives a second opinion: "Rules and ML agree", or a quiet
+"Worth a look" note with the numbers. How much it helps, and where it fails, is in [docs/ML_RESULTS.md](docs/ML_RESULTS.md).
+
 `venv\Scripts\python.exe tests/false_alarms.py 10` measures false alarms on 10 random synthetic weeks. Known false alarms:
 someone who mistypes a password twice or more on a new device, a person who tries a forgotten password about 12 times,
 and a broken password system. A right password on the first try from a new device is only "needs review", also when it is stolen.

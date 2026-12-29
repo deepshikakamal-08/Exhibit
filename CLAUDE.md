@@ -12,7 +12,9 @@
   tests/test_instructions.py and web/tests/report.test.ts. Tried with the real Gemini API on 29 Dec
 - Insider misuse (too many changes or downloads in a short time, or work at an odd hour, on the user's own computer): DONE,
   tests in tests/test_insider.py, measured on 10 random weeks in tests/false_alarms.py
-- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env (the user does this) and rehearse on the real phone
+- IN PROGRESS on branch hybrid: hybrid scoring. Next step: read docs/ML_RESULTS.md (weeks 200-209), update its text, all tests, merge. Tests in tests/test_hybrid.py,
+  measured in docs/ML_RESULTS.md (misuse found 109 to 141 of 150, false alarms 90 to 96 of 200)
+- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
 - CUT, do not build: Exhibit A login, dashboard, landing page
@@ -56,7 +58,9 @@
 - "No impact can be shown" is said only when no change or download is recorded for the unusual activity.
 - A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
 - An unusual amount or hour (`outliers.py`) is only ever "needs review". Its points never count towards an attack.
-- Challenge: claim (id), explanations[] (name, state, why, evidence[], settle), not_relevant[] (names of the other explanations)
+- Ml: state (agree|only_rules|worth_a_look|quiet|off), text, notes[] (id, user, title, text, habit, numbers[], evidence[]).
+  A note is not a claim and has no proof label. It never changes the assessment, a score or a claim.
+- Challenge: claim (id, or the id of an ML note), explanations[] (name, state, why, evidence[], settle), not_relevant[] (names of the other explanations)
 - Unknown source: return an unknown value, never a guess.
 - A claim with topic ai_text (text that looks like an instruction to an AI) is always `review` and has its own section, never a card.
 - Report: writer (ai|template), offline (why no AI), asked, kept, copied (same as the template), rejected, no_answer, sections, timeline, limitations, files.
@@ -71,6 +75,10 @@
 - `outliers.py` compares each account with its own other days and with other staff, and it must stand out from both: at least 3 times the usual
   busiest hour (and 10 changes or 5 downloads), or more than 2 hours away from anyone's usual hours. Two colleagues just as busy that day make it quiet.
   Known misses: the same burst on half of the days or more, and work spread thinly over a day.
+- `ml.py` (Isolation Forest, one row per work session) judges each account with a forest that learned only from other accounts. It does not know
+  what the rules said. A note needs a high score and numbers far from normal. `coordinator.py` puts rules and ML together, after the rules are done.
+- `tests/ml_limit.py` sets ML_LIMIT on normal weeks 2000 to 2099 only. `tests/ml_results.py` measures weeks 100 to 109. Never tune on those.
+- Without scikit-learn, or with too little history, the case says "Rules only" and everything else stays the same.
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.

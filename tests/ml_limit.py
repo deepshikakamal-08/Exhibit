@@ -31,7 +31,7 @@ def scores(number):
         run(week(number))
     finally:
         ml.judge = judge
-    return [(score, s.far and not coordinator.is_normal(s)) for score, s in found]
+    return [(score, bool(s.far) and not coordinator.is_normal(s)) for score, s in found]
 
 
 if __name__ == "__main__":

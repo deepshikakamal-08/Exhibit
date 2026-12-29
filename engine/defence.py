@@ -41,7 +41,7 @@ def challenge_note(note_id, session):
     same, days = session.other_days
     settle = f"Ask {who} and the exam office whether this was expected."
     if same or not days:
-        why = f"{who} did about the same on {same:,} of {_count(days, 'other day')}, so it can be part of the job." if days else "There is no other day to compare with."
+        why = f"{who} did much the same on {same:,} of {_count(days, 'other day')}, so it can be part of the job." if days else "There is no other day to compare with."
         usual = _say("Normal work", "fits", why, settle=settle)
     else:
         usual = _say("Normal work", "weakened", f"{who} did not do as much on any of {_count(days, 'other day')}.", edits + downloads or group, settle)

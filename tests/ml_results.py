@@ -15,7 +15,7 @@ from weeks import STAFF, at, work
 from engine import config, coordinator, ml
 
 PAGE = Path(__file__).resolve().parent.parent / "docs" / "ML_RESULTS.md"
-FIRST = 100  # weeks 0 to 9 were used for the first measurement, which led to a change, so they are not used again
+FIRST = 200  # weeks 0 to 9 and 100 to 109 were used for earlier measurements that led to a change, so they are not used again
 START, STOP = "<!-- tables, written by tests/ml_results.py -->", "<!-- end of tables -->"
 WEEKS = int(sys.argv[1]) if len(sys.argv) > 1 else 10
 MORE = {  # chosen before the first measurement, and not changed afterwards
