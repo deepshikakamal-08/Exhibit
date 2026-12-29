@@ -1,5 +1,5 @@
 """Finds evidence gaps. A gap is never proof of deletion: the line may never have been logged."""
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from . import config as c
@@ -27,6 +27,17 @@ def number_gaps(events, bad_lines):
             yield Gap("", source, "record_number", a.id, b.id, max(step - 1, 0), note), []
 
 
+def place(rows, times, t):
+    """Where in a log the missing line belongs. If the numbers skip within the same moment, it belongs there."""
+    normal = bisect_right(times, t)
+    if rows[0].record_no is None:
+        return normal
+    near = range(max(1, bisect_left(times, t - c.SAME_ACTION_S)),
+                 min(len(rows) - 1, bisect_right(times, t + c.SAME_ACTION_S)) + 1)
+    skips = [i for i in near if rows[i].record_no - rows[i - 1].record_no > 1]
+    return min(skips, key=lambda i: abs(i - normal), default=normal)
+
+
 def missing_lines(events, actions, sources, network_clock_ok):
     """Actions that appear in some logs but not in another log that should have them."""
     can_check = [s for s in ("auth", "file", "process", "network") if s != "network" or network_clock_ok]
@@ -46,7 +57,7 @@ def missing_lines(events, actions, sources, network_clock_ok):
         times = [int(e.when.timestamp()) for e in rows]
         places = defaultdict(list)
         for a in missed:
-            places[bisect_right(times, int(a.when.timestamp()))].append(a)
+            places[place(rows, times, int(a.when.timestamp()))].append(a)
         for i, group in places.items():
             after, before = rows[i - 1] if i else None, rows[i] if i < len(rows) else None
             start = after.when if after else group[0].when

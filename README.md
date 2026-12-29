@@ -13,10 +13,27 @@ venv\Scripts\python.exe -m portal
 It prints a URL and a QR code. A phone on the same Wi-Fi can open it.
 The portal is weak on purpose. Run it only on a network you trust, and stop it after the demo.
 
-## Run the engine
-With the same setup, start `venv\Scripts\python.exe -m engine`, then open http://127.0.0.1:8001/docs
-(that test page needs internet, the engine itself works offline).
+## Run Exhibit A
+Build the web screen once, and again after changing `web/` (needs Node.js 20.9 or newer, and internet the first time):
+```powershell
+npm --prefix web ci
+npm --prefix web run build
+```
+Then one command runs everything, with no internet needed:
+```powershell
+venv\Scripts\python.exe -m engine
+```
+Open http://127.0.0.1:8001. If the engine was already running before the build, restart it.
 
+![Findings after log lines were deleted](docs/screenshots/2-after-deleting-lines.png)
+
+## Demo steps
+1. `venv\Scripts\python.exe -m portal.reset`, then start the portal and the engine in two terminals
+2. Attack the portal from a phone, then press "Investigate live logs"
+3. Delete your login lines in Notepad (`data\live\auth.log`), save, and investigate again
+4. "Changed since last run" shows what can no longer be proven. Reloading the page forgets earlier runs
+
+## Engine API
 | Request | What it does |
 |---|---|
 | `POST /cases` | analyse up to 4 uploaded logs |
@@ -26,6 +43,6 @@ With the same setup, start `venv\Scripts\python.exe -m engine`, then open http:/
 [docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.
 
 ## Tests
-`venv\Scripts\python.exe -m pytest tests -q`
+`venv\Scripts\python.exe -m pytest tests -q` and `npm --prefix web test`
 
 The logs, the reset command and the simulated parts are described in [DATA.md](DATA.md).

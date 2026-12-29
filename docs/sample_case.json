@@ -1,6 +1,6 @@
 {
- "id": "2d6c5da5abbf9c07",
- "created_utc": "2026-12-29T10:12:41.016Z",
+ "id": "a734ba8be8023715",
+ "created_utc": "2026-12-29T10:27:07.312Z",
  "files": [
   {
    "name": "auth.log",
@@ -59,6 +59,7 @@
    "hash_ok": true
   }
  ],
+ "suspicious_score": 40,
  "clocks": [
   {
    "source": "auth",
@@ -113052,7 +113053,7 @@
   {
    "id": "claim-1",
    "stage": "entry",
-   "text": "4 failed login(s) from 192.168.1.200 for: staff01, staff03, staff07.",
+   "text": "4 failed logins from 192.168.1.200 for: staff01, staff03, staff07.",
    "status": "corroborated",
    "evidence": [
     "auth-1127",
@@ -113100,7 +113101,7 @@
   {
    "id": "claim-4",
    "stage": "action",
-   "text": "staff07 opened the marks page 2 time(s) from 192.168.1.200.",
+   "text": "staff07 opened the marks page 2 times from 192.168.1.200.",
    "status": "corroborated",
    "evidence": [
     "auth-1132",
@@ -113120,7 +113121,7 @@
   {
    "id": "claim-5",
    "stage": "action",
-   "text": "staff07 saved a change at 29 Dec 2026 02:12:20 IST.",
+   "text": "staff07 changed a mark at 29 Dec 2026 02:12:20 IST.",
    "status": "corroborated",
    "evidence": [
     "auth-1133",
@@ -113149,7 +113150,7 @@
   {
    "id": "claim-7",
    "stage": "action",
-   "text": "staff07 saved a change at 29 Dec 2026 02:12:51 IST.",
+   "text": "staff07 changed a mark at 29 Dec 2026 02:12:51 IST.",
    "status": "corroborated",
    "evidence": [
     "auth-1134",
@@ -113178,7 +113179,7 @@
   {
    "id": "claim-9",
    "stage": "action",
-   "text": "staff07 saved a change at 29 Dec 2026 02:13:35 IST.",
+   "text": "staff07 changed a mark at 29 Dec 2026 02:13:35 IST.",
    "status": "corroborated",
    "evidence": [
     "auth-1135",
@@ -113223,7 +113224,7 @@
   {
    "id": "claim-12",
    "stage": "impact",
-   "text": "Stored marks were changed 3 time(s) from 192.168.1.200.",
+   "text": "Stored marks were changed 3 times from 192.168.1.200.",
    "status": "corroborated",
    "evidence": [
     "auth-1133",
@@ -113281,7 +113282,7 @@
   {
    "id": "claim-16",
    "stage": "impact",
-   "text": "Whether anyone removed log lines. 3 evidence gap(s) fall in this period, but each line was deleted or never logged, and the logs cannot tell which.",
+   "text": "Whether anyone removed log lines. 3 evidence gaps in this period, but each line was deleted or never logged, and the logs cannot tell which.",
    "status": "not_proven",
    "evidence": [],
    "gaps": [

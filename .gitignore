@@ -9,3 +9,9 @@ data/exports/
 # Decks and documents may contain personal contact details
 *.pptx
 *.pdf
+# Web build: run "npm run build" in web/ to create it
+/web/node_modules/
+/web/.next/
+/web/out/
+/web/next-env.d.ts
+*.tsbuildinfo

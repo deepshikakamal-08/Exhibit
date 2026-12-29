@@ -55,11 +55,15 @@ def gap_shape(result):
     return sorted((g["source"], g["kind"], g["missing_count"]) for g in result["gaps"])
 
 
-def small(user="staff07", count=4):
-    """A few logins by one user, in all four formats. The firewall clock is 90 seconds slow here."""
-    logs = {n: [] for n in FILES.values()}
+def small(user="staff07", count=4, same_second=False):
+    """A few logins by one user, in all four formats. The firewall clock is 90 seconds slow here.
+    same_second: the fourth login is by staff01, in the same second as the third."""
+    logs, first_user = {n: [] for n in FILES.values()}, user
     for i in range(count):
         t = 1798525800 + i * 60
+        if same_second and i == 3:
+            t -= 60
+        user = "staff01" if same_second and i == 3 else first_user
         when = datetime.fromtimestamp(t, config.LOCAL_ZONE)
         utc = datetime.fromtimestamp(t, timezone.utc)
         row = io.StringIO()
@@ -159,6 +163,15 @@ def test_not_detected_deleted_everywhere_and_renumbered():
         numbers = iter(range(500, 600))
         logs[name] = re.sub(pattern, lambda m: str(next(numbers)).encode(), logs[name])
     assert run(logs)["gaps"] == []
+
+
+def test_both_traces_of_one_line_point_to_the_same_place():
+    """Two actions in the same second: the skipped number and the missing partner must agree on the place."""
+    logs = small(count=6, same_second=True)
+    gaps = [g for g in run(without(logs, "process.jsonl", 2))["gaps"] if g["source"] == "process"]
+    assert {g["kind"] for g in gaps} == {"record_number", "orphan"}
+    assert len({(g["after_event"], g["before_event"]) for g in gaps}) == 1
+    assert not any("do not skip" in g["note"] for g in gaps)
 
 
 def test_long_deletion_is_silence(clean):
@@ -294,7 +307,7 @@ def upload(client, logs):
 
 def test_upload_and_hash_check(client):
     case = upload(client, small()).json()
-    assert set(case) == {"id", "created_utc", "files", "events", "clocks", "gaps", "claims"}
+    assert set(case) == {"id", "created_utc", "suspicious_score", "files", "events", "clocks", "gaps", "claims"}
     assert all(f["hash_ok"] for f in client.get(f"/cases/{case['id']}").json()["files"])
     original = config.CASES / case["id"] / "original1.bin"
     with pytest.raises(PermissionError):
@@ -331,3 +344,27 @@ def test_engine_never_uses_the_answer_key_or_portal_code(attack, tmp_path):
     # Runs in a folder that holds nothing but the engine
     shutil.copytree(ROOT / "engine", tmp_path / "engine")
     subprocess.run([sys.executable, "-c", "import engine.api"], cwd=tmp_path, check=True)
+
+
+# ---------- web screen ----------
+
+def test_web_code_never_inserts_html():
+    """React shows every value as text unless one of these is used."""
+    for path in (ROOT / "web/src").rglob("*.ts*"):
+        code = path.read_text(encoding="utf-8")
+        for danger in ("dangerouslySetInnerHTML", "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write",
+                       "eval(", "http://", "https://"):
+            assert danger not in code, f"{danger} in {path}"
+
+
+@pytest.mark.skipif(not config.WEB.is_dir(), reason="web screen is not built")
+def test_engine_serves_the_web_screen_without_internet(client):
+    page = client.get("/")
+    assert page.status_code == 200 and "Exhibit A" in page.text
+    # Scripts, styles and fonts all come from this laptop
+    links = re.findall(r'(?:src|href)="([^"]+)"', page.text)
+    assert links and all(link.startswith("/") and not link.startswith("//") for link in links)
+    assert all(client.get(link).status_code == 200 for link in links)
+    assert any(config.WEB.rglob("*.woff2"))
+    styles = " ".join(p.read_text(encoding="utf-8") for p in config.WEB.rglob("*.css"))
+    assert not re.search(r"url\([\"']?(https?:)?//", styles)

@@ -1,0 +1,30 @@
+@import "tailwindcss";
+@import "@fontsource-variable/libre-franklin";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+
+@theme {
+  --font-sans: "Libre Franklin Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, monospace;
+  --color-desk: #dcdbd6;
+  --color-paper: #f7f6f2;
+  --color-ink: #1a1a18;
+  --color-soft: #55534d;
+  --color-rule: #b9b7af;
+  --color-red: #b3201b;
+}
+
+html { background: var(--color-desk); color: var(--color-ink); font-size: 16px; }
+button { cursor: pointer; }
+button:disabled { cursor: progress; }
+:focus-visible { outline: 3px solid var(--color-red); outline-offset: 2px; }
+
+/* The only animation: a claim's status changing. The old label is struck out and leaves, the new one lands. */
+@keyframes status-out { 0%, 45% { opacity: 1; } 100% { opacity: 0; transform: translateY(-60%); visibility: hidden; } }
+@keyframes status-in { 0%, 55% { opacity: 0; transform: scale(1.5) rotate(-4deg); } 100% { opacity: 1; transform: none; } }
+.status-out { animation: status-out 1.1s ease-in both; text-decoration: line-through; }
+.status-in { animation: status-in 1.5s ease-out both; transform-origin: left center; }
+@media (prefers-reduced-motion: reduce) {
+  .status-out { display: none; }
+  .status-in { animation: none; }
+}

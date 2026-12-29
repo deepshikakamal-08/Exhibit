@@ -7,6 +7,7 @@ DATA = Path(os.environ.get("EXHIBIT_DATA", Path(__file__).resolve().parent.paren
 LIVE = DATA / "live"
 CASES = DATA / "cases"
 PORT = 8001
+WEB = Path(__file__).resolve().parent.parent / "web" / "out"  # the built web screen
 
 MAX_FILES = 4
 MAX_FILE_BYTES = 20 * 1024 * 1024

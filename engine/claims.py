@@ -14,6 +14,10 @@ def clock_time(a):
     return a.when.astimezone(c.LOCAL_ZONE).strftime("%d %b %Y %H:%M:%S IST")
 
 
+def count(n, word):
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def address_logs(a):
     """How many logs tie the address to this action. A match by time only counts as one."""
     return 1 if a.ip_by_time_only else ("auth" in a.lines) + ("network" in a.lines)
@@ -77,7 +81,7 @@ def _entry(add, ip, where, group, actions):
               and abs((a.when - first).total_seconds()) <= 3600]
     if failed:
         users = ", ".join(sorted({a.user for a in failed}))
-        add("entry", f"{len(failed)} failed login(s) from {where} for: {users}.",
+        add("entry", f"{count(len(failed), 'failed login')} from {where} for: {users}.",
             failed, ("auth", "process", "network"), ["T1110.001"], address=True)
     logins = [a for a in group if a.login_result == "login_ok"]
     for a in logins:
@@ -99,16 +103,16 @@ def _actions(add, where, group):
     views = [a for a in group if a.kind == "view"]
     if views:
         users = ", ".join(sorted({a.user for a in views}))
-        add("action", f"{users} opened the marks page {len(views)} time(s) from {where}.", views, logs, ["T1213"],
+        add("action", f"{users} opened the marks page {count(len(views), 'time')} from {where}.", views, logs, ["T1213"],
             address=True)
     for a in (a for a in group if a.kind == "edit"):
         # Only file_audit says which mark. The other logs only show that some mark was edited
         if "file" in a.lines:
             target = a.lines["file"].object.partition("#")[2] or "an unknown mark"
-            add("action", f"{a.user} saved a change at {clock_time(a)}.", [a], logs, ["T1565.001"])
+            add("action", f"{a.user} changed a mark at {clock_time(a)}.", [a], logs, ["T1565.001"])
             add("action", f"The mark changed at {clock_time(a)} was {target}.", [a], ("file",), ["T1565.001"])
         else:
-            add("action", f"{a.user} saved a change at {clock_time(a)}.", [a], logs, ["T1565.001"])
+            add("action", f"{a.user} changed a mark at {clock_time(a)}.", [a], logs, ["T1565.001"])
             add("action", f"Which mark was changed at {clock_time(a)} is unknown: no file_audit line.", [a],
                 proven=False)
     for a in (a for a in group if a.kind == "download"):
@@ -119,7 +123,7 @@ def _actions(add, where, group):
 def _impact(add, where, group, nearby):
     edits = [a for a in group if a.kind == "edit"]
     if edits:
-        add("impact", f"Stored marks were changed {len(edits)} time(s) from {where}.", edits,
+        add("impact", f"Stored marks were changed {count(len(edits), 'time')} from {where}.", edits,
             ("auth", "file", "process"), ["T1565.001"], address=True)
         add("impact", "The old and new values of the changed marks. No log records mark values.", edits, proven=False)
     for a in (a for a in group if a.kind == "download"):
@@ -128,6 +132,6 @@ def _impact(add, where, group, nearby):
             address=True)
         add("impact", "Whether the downloaded marks were opened, kept or shared.", [a], proven=False)
     if nearby:
-        add("impact", f"Whether anyone removed log lines. {len(nearby)} evidence gap(s) fall in this period, "
+        add("impact", f"Whether anyone removed log lines. {count(len(nearby), 'evidence gap')} in this period, "
                       "but each line was deleted or never logged, and the logs cannot tell which.",
             extra_gaps=nearby, proven=False)

@@ -2,7 +2,8 @@
 
 ## 0. Status (update after each part)
 - Part A, fake exam portal: DONE
-- Part B, engine: DONE. Next: web screens (teammate), built from docs/sample_case.json
+- Part B, engine: DONE
+- Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
   (the fake portal still has its own login page, because that is what gets attacked)
 
@@ -47,6 +48,14 @@
 - Known limits: an action removed from every log with nothing after it, or with both counters renumbered,
   leaves no trace. Both are recorded as tests.
 - Web screens must show log text as plain text, never as HTML.
+
+### Web layout (`web/`, Next.js static export, served by the engine from `web/out`)
+- After changing `web/`, run `npm --prefix web run build`. `web/out` is not in git.
+- `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
+- `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
+- `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.
+- Red means only one thing: not proven or missing. The one animation is a claim's status changing.
+- No external links, fonts or scripts, and never `dangerouslySetInnerHTML`. Tests check both.
 
 ## 4. How to work with me
 - Explain changes in simple words. Keep code small and readable for judges.

@@ -3,6 +3,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 
 from . import actions, claims, clocks, gaps, scoring
+from . import config as c
 from .parsers import auth, detect, parse_file
 
 
@@ -42,6 +43,7 @@ def analyse(files, now=None):
     bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
     found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
     return {"files": [reports[name] for name, _ in files],
+            "suspicious_score": c.SUSPICIOUS,
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],
