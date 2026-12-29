@@ -69,10 +69,12 @@ def _say(name, state, why, actions=(), settle="", sources=("auth", "process", "f
     end = {"fits": " Nothing in these logs rules it out.", "weakened": " That makes it less likely, but does not rule it out.",
            "ruled_out": " If these lines are genuine, this cannot be the explanation."}[state]
     actions = list(actions)
+    listed = ""
     if len(actions) > MAX_LINES:
+        listed = f" The first and last {MAX_LINES // 2} of {len(actions):,} lines are listed."
         actions = actions[:MAX_LINES // 2] + actions[-MAX_LINES // 2:]
     lines = [next((a.lines[s].id for s in sources if s in a.lines), None) for a in actions]
-    return {"name": name, "state": state, "why": why + end, "evidence": [i for i in dict.fromkeys(lines) if i],
+    return {"name": name, "state": state, "why": why + end + listed, "evidence": [i for i in dict.fromkeys(lines) if i],
             "settle": "" if state == "ruled_out" else settle}
 
 
@@ -190,7 +192,7 @@ def _shared_address(logs, tried, group):
         return _say("Shared address", "weakened", f"{_names(same.values())} came over one and the same connection, which points to a "
                                                   "single device.", same.values(), settle, ("auth", "network"))
     if earlier:
-        return _say("Shared address", "fits", f"Other accounts used {ip} before, so several people may share it.", earlier[-MAX_LINES:], settle)
+        return _say("Shared address", "fits", f"Other accounts used {ip} before, so several people may share it.", earlier, settle)
     return _say("Shared address", "fits", f"{_names(tried)} came from {ip}, but over different connections. They may be different people "
                                           "on one network.", tried, settle)
 
@@ -254,7 +256,7 @@ def _normal_work(logs, kind, group):
         return _say("Normal work", "weakened", f"{group[0].user} {what} at an hour when almost nobody works.", odd, settle)
     if same:
         return _say("Normal work", "fits", f"{group[0].user} also {what} {_count(len(same), 'time')} earlier in these logs, so it can be part of the job.",
-                    same[-MAX_LINES:], settle)
+                    same, settle)
     if len(earlier) >= c.MIN_USER_HISTORY:
-        return _say("Normal work", "weakened", f"{group[0].user} never {what} in {len(earlier)} earlier actions.", earlier[-MAX_LINES:], settle)
+        return _say("Normal work", "weakened", f"{group[0].user} never {what} in {len(earlier)} earlier actions.", earlier, settle)
     return _say("Normal work", "fits", f"There are too few earlier actions by {group[0].user} to compare with.", settle=settle)

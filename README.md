@@ -40,6 +40,12 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 
 ![Unusual activity that needs review](docs/screenshots/8-needs-review.png)
 
+- **Challenge this** (Defence Mode): innocent explanations for a finding, such as a new device, typing mistakes or a logging failure.
+  Fixed rules in [engine/defence.py](engine/defence.py) sort them into still possible, less likely and ruled out, with the log lines behind it
+  and what evidence would settle the rest. It uses no AI and never changes a proof label.
+
+![Challenging a login after its log line was deleted](docs/screenshots/9-challenge.png)
+
 ## Engine API
 | Request | What it does |
 |---|---|

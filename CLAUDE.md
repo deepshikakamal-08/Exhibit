@@ -7,10 +7,8 @@
 - Three failures from an outside review (lost log, new device, mass guessing): FIXED, tests in tests/test_review.py
 - Fast tapping (extra missing records after one deleted line): FIXED, tests in tests/test_fast_taps.py
 - Facts kept apart from the assessment (cards say what happened, a box above says whether it looks like an attack): DONE
-- Defence Mode ("Challenge this" on each main finding): IN PROGRESS
-  - Done: the rules in engine/defence.py, sent as `challenges` in the case, tests in tests/test_defence.py
-  - Exact next step: web panel. Button on every finding that has an entry in `challenges`, full-width panel below the cards,
-    log lines open in Evidence. Then view all cases at 1440 and 390, update README and screenshots
+- Defence Mode ("Challenge this" on each main finding): DONE, tests in tests/test_defence.py and web/tests/challenge.test.ts
+- In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo (the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
@@ -80,6 +78,7 @@
 - After changing `web/`, run `npm --prefix web run build`. `web/out` is not in git.
 - `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
 - The cards lead by `topic`, never by ATT&CK id. Next to a likely attack, `review` claims get their own section.
+- `ChallengePanel.tsx` shows one entry of `challenges` below the cards. `src/lib/challenge.ts` writes its one-sentence summary.
 - `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
 - `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.

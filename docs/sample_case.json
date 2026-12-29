@@ -1,6 +1,6 @@
 {
- "id": "770812c00a5eb8b5",
- "created_utc": "2026-12-29T12:56:41.529Z",
+ "id": "f610b11030370603",
+ "created_utc": "2026-12-29T13:16:05.674Z",
  "files": [
   {
    "name": "auth.log",
@@ -113396,6 +113396,312 @@
    "review": false
   }
  ],
+ "challenges": [
+  {
+   "claim": "claim-3",
+   "explanations": [
+    {
+     "name": "Shared address",
+     "state": "fits",
+     "why": "staff01, staff03 and staff07 came from 192.168.1.200, but over different connections. They may be different people on one network. Nothing in these logs rules it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087",
+      "auth-1088",
+      "auth-1089",
+      "auth-1090"
+     ],
+     "settle": "Check the router or Wi-Fi records: which devices were behind 192.168.1.200 at that time?"
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    },
+    {
+     "name": "Typing mistakes",
+     "state": "weakened",
+     "why": "The failed logins used staff01 and staff03, which is not a slip of staff07. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 whether they mistyped. The logs never hold what was typed as a password."
+    },
+    {
+     "name": "System outage",
+     "state": "weakened",
+     "why": "A login worked 17 seconds after the last failure. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1090"
+     ],
+     "settle": "Check the error log of the login system, and ask whether others could not log in at that time."
+    }
+   ],
+   "not_relevant": [
+    "Forgotten password",
+    "Logging failure",
+    "Normal work"
+   ]
+  },
+  {
+   "claim": "claim-6",
+   "explanations": [
+    {
+     "name": "Normal work",
+     "state": "weakened",
+     "why": "staff07 opened the marks page at an hour when almost nobody works. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1091",
+      "auth-1096"
+     ],
+     "settle": "Ask staff07 and the exam office whether this was expected."
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    }
+   ],
+   "not_relevant": [
+    "Typing mistakes",
+    "Forgotten password",
+    "Shared address",
+    "System outage",
+    "Logging failure"
+   ]
+  },
+  {
+   "claim": "claim-7",
+   "explanations": [
+    {
+     "name": "Logging failure",
+     "state": "fits",
+     "why": "25 other actions elsewhere in these logs also miss a line, with nothing unusual about them, so this system does lose lines by itself. Nothing in these logs rules it out.",
+     "evidence": [
+      "process-1094"
+     ],
+     "settle": "Compare with a second copy of the log, such as a backup or a central log server, and the error log of the logging program."
+    },
+    {
+     "name": "Normal work",
+     "state": "weakened",
+     "why": "staff07 changed marks at an hour when almost nobody works. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1092",
+      "auth-1093",
+      "auth-1094"
+     ],
+     "settle": "Ask staff07 and the exam office whether this was expected."
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    }
+   ],
+   "not_relevant": [
+    "Typing mistakes",
+    "Forgotten password",
+    "Shared address",
+    "System outage"
+   ]
+  },
+  {
+   "claim": "claim-11",
+   "explanations": [
+    {
+     "name": "Logging failure",
+     "state": "fits",
+     "why": "25 other actions elsewhere in these logs also miss a line, with nothing unusual about them, so this system does lose lines by itself. Nothing in these logs rules it out.",
+     "evidence": [
+      "file-1095"
+     ],
+     "settle": "Compare with a second copy of the log, such as a backup or a central log server, and the error log of the logging program."
+    },
+    {
+     "name": "Normal work",
+     "state": "weakened",
+     "why": "staff07 downloaded all marks at an hour when almost nobody works. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1095"
+     ],
+     "settle": "Ask staff07 and the exam office whether this was expected."
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    }
+   ],
+   "not_relevant": [
+    "Typing mistakes",
+    "Forgotten password",
+    "Shared address",
+    "System outage"
+   ]
+  },
+  {
+   "claim": "claim-12",
+   "explanations": [
+    {
+     "name": "Logging failure",
+     "state": "fits",
+     "why": "25 other actions elsewhere in these logs also miss a line, with nothing unusual about them, so this system does lose lines by itself. Nothing in these logs rules it out.",
+     "evidence": [
+      "process-1094"
+     ],
+     "settle": "Compare with a second copy of the log, such as a backup or a central log server, and the error log of the logging program."
+    },
+    {
+     "name": "Normal work",
+     "state": "weakened",
+     "why": "staff07 changed marks at an hour when almost nobody works. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1092",
+      "auth-1093",
+      "auth-1094"
+     ],
+     "settle": "Ask staff07 and the exam office whether this was expected."
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    }
+   ],
+   "not_relevant": [
+    "Typing mistakes",
+    "Forgotten password",
+    "Shared address",
+    "System outage"
+   ]
+  },
+  {
+   "claim": "claim-13",
+   "explanations": [
+    {
+     "name": "Logging failure",
+     "state": "fits",
+     "why": "25 other actions elsewhere in these logs also miss a line, with nothing unusual about them, so this system does lose lines by itself. Nothing in these logs rules it out.",
+     "evidence": [
+      "file-1095"
+     ],
+     "settle": "Compare with a second copy of the log, such as a backup or a central log server, and the error log of the logging program."
+    },
+    {
+     "name": "Normal work",
+     "state": "weakened",
+     "why": "staff07 downloaded all marks at an hour when almost nobody works. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1095"
+     ],
+     "settle": "Ask staff07 and the exam office whether this was expected."
+    },
+    {
+     "name": "New device",
+     "state": "weakened",
+     "why": "The same address first tried staff01 and staff03. staff07 would know their own user name. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 about the device, and check which device had the address 192.168.1.200 at that time."
+    },
+    {
+     "name": "Shared password",
+     "state": "weakened",
+     "why": "The same address first failed with staff01 and staff03. Someone who was given the login of staff07 would not need to try that. That makes it less likely, but does not rule it out.",
+     "evidence": [
+      "auth-1086",
+      "auth-1087"
+     ],
+     "settle": "Ask staff07 who else knows the password."
+    }
+   ],
+   "not_relevant": [
+    "Typing mistakes",
+    "Forgotten password",
+    "Shared address",
+    "System outage"
+   ]
+  }
+ ],
  "actions": [
   {
    "id": "action-1",
@@ -114962,21 +115268,6 @@
   },
   {
    "id": "action-105",
-   "kind": "view",
-   "user": "staff02",
-   "time_utc": "2026-12-23T07:05:01.000Z",
-   "events": [
-    "auth-105",
-    "file-106",
-    "process-106",
-    "network-105"
-   ],
-   "gaps": [],
-   "network_by_time_only": false,
-   "verdict": null
-  },
-  {
-   "id": "action-106",
    "kind": "edit",
    "user": "staff07",
    "time_utc": "2026-12-23T07:05:01.000Z",
@@ -114985,6 +115276,21 @@
     "file-105",
     "process-105",
     "network-104"
+   ],
+   "gaps": [],
+   "network_by_time_only": false,
+   "verdict": null
+  },
+  {
+   "id": "action-106",
+   "kind": "view",
+   "user": "staff02",
+   "time_utc": "2026-12-23T07:05:01.000Z",
+   "events": [
+    "auth-105",
+    "file-106",
+    "process-106",
+    "network-105"
    ],
    "gaps": [],
    "network_by_time_only": false,

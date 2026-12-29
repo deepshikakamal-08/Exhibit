@@ -9,8 +9,8 @@ const make = (...states: Explanation["state"][]): Challenge =>
 test("the summary never says more than the rules found", () => {
   assert.equal(challengeSummary(make("fits", "fits", "weakened")), "2 innocent explanations still fit. The logs alone cannot settle this.");
   assert.equal(challengeSummary(make("fits", "ruled_out")), "1 innocent explanation still fits. The logs alone cannot settle this.");
-  assert.match(challengeSummary(make("weakened", "weakened", "ruled_out")), /speak against every .* they are not ruled out/);
-  assert.match(challengeSummary(make("weakened")), /it is not ruled out/);
+  assert.match(challengeSummary(make("weakened", "weakened", "ruled_out")), /speak against every .*\. 1 is ruled out, 2 are only less likely\.$/);
+  assert.match(challengeSummary(make("weakened")), /None is ruled out, 1 is only less likely\.$/);
   assert.match(challengeSummary(make("ruled_out")), /rule out every/);
 });
 

@@ -44,6 +44,7 @@ def test_new_device_with_two_typing_mistakes(clean):  # noqa: F811
 def test_forgotten_password(clean):  # noqa: F811
     result = run(phone(clean, *failed(12), gap=15))
     found = challenge(result, "Password guessing: 12 failed logins")
+    assert "first and last 4 of 12 lines" in found["Forgotten password"]["why"]
     assert states(found) == {"Forgotten password": FITS, "System outage": FITS, "Typing mistakes": WEAKENED}
 
 

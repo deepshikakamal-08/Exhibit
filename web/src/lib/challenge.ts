@@ -12,6 +12,9 @@ export function challengeSummary(challenge: Challenge): string {
   const open = count("fits") + count("weakened");
   if (!open) return "The logs rule out every innocent explanation listed here.";
   const fits = count("fits");
-  if (!fits) return `The logs speak against every innocent explanation listed here, but ${open === 1 ? "it is" : "they are"} not ruled out.`;
+  if (!fits) {
+    const out = count("ruled_out");
+    return `The logs speak against every innocent explanation listed here. ${out || "None"} ${out > 1 ? "are" : "is"} ruled out, ${open} ${open === 1 ? "is" : "are"} only less likely.`;
+  }
   return `${fits} innocent explanation${fits === 1 ? "" : "s"} still fit${fits === 1 ? "s" : ""}. The logs alone cannot settle this.`;
 }

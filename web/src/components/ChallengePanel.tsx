@@ -36,7 +36,7 @@ export function ChallengePanel({ claim, challenge, events, onOpen, onClose, ref 
         })}
       </div>
       {challenge.not_relevant.length > 0 && (
-        <p className="mt-3 text-base text-soft">Checked, but nothing here calls for it: {challenge.not_relevant.join(", ").toLowerCase()}.</p>
+        <p className="mt-3 text-base text-soft">Checked, but not relevant to this finding: {challenge.not_relevant.join(", ").toLowerCase()}.</p>
       )}
     </Section>
   );
@@ -61,7 +61,7 @@ function Row({ explanation: e, events, onOpen }: { explanation: Explanation; eve
             ))}
             {lines.length > 1 && (
               <button type="button" className="min-h-11 underline underline-offset-4 hover:decoration-2" onClick={() => onOpen(all)}>
-                Read all {lines.length}
+                Read {lines.length === 2 ? "both" : `all ${lines.length} together`}
               </button>
             )}
           </div>
