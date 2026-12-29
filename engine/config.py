@@ -52,6 +52,11 @@ ROAST_WINDOW_S = 10 * 60     # normal use of services is spread over the day
 # Share discovery: one account opens shares on several computers. Only ever "needs review", so the limits may be sensitive
 SHARE_COMPUTERS = 3          # normal is one file server, sometimes two. Shares that every login opens do not count
 SHARE_WINDOW_S = 2 * 60      # a tool needs seconds. A person who opens folders by hand is slower
+# Sigma rules (engine/windows/sigma)
+SIGMA_FIELD_CHARS = 33_000   # a command line in Windows is never longer. More text in one field is not checked
+SIGMA_REGEX_CHARS = 10_000   # regular expressions look at this much of a field
+SIGMA_LOOP = 256             # a repeat with a higher limit counts as endless
+SIGMA_CONDITION_WORDS = 300
 POINTS_REMOTE_PROGRAM = 25
 POINTS_NEW_ACCOUNT = 35
 POINTS_SPRAYING = 45
