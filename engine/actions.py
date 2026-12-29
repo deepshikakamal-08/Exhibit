@@ -62,7 +62,8 @@ def join(events, network_clock_ok):
     actions = [a for (kind, user), lines in groups.items() for a in _join_one(kind, user, lines)]
     if network_clock_ok:
         _join_network(actions, [e for e in events if e.source == "network"])
-    return sorted(actions, key=lambda a: a.when)
+    written = {e.id: i for i, e in enumerate(events)}  # settles the order inside one second
+    return sorted(actions, key=lambda a: (a.when, min(written[e.id] for e in a.lines.values())))
 
 
 def _join_one(kind, user, lines):

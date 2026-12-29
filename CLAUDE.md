@@ -8,8 +8,9 @@
 - Fast tapping (extra missing records after one deleted line): FIXED, tests in tests/test_fast_taps.py
 - Facts kept apart from the assessment (cards say what happened, a box above says whether it looks like an attack): DONE
 - Defence Mode ("Challenge this" on each main finding): IN PROGRESS
-  - Done: nothing yet
-  - Exact next step: write tests/test_defence.py, then engine/defence.py (rules only, reads the claims, never changes them)
+  - Done: the rules in engine/defence.py, sent as `challenges` in the case, tests in tests/test_defence.py
+  - Exact next step: web panel. Button on every finding that has an entry in `challenges`, full-width panel below the cards,
+    log lines open in Evidence. Then view all cases at 1440 and 390, update README and screenshots
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
@@ -52,6 +53,7 @@
   but has no ATT&CK tags and no words like "got in" or "attacker".
 - "No impact can be shown" is said only when no change or download is recorded for the unusual activity.
 - A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
+- Challenge: claim (id), explanations[] (name, state, why, evidence[], settle), not_relevant[] (names of the other explanations)
 - Unknown source: return an unknown value, never a guess.
 
 ### Engine layout (`venv\Scripts\python.exe -m engine`, http://127.0.0.1:8001)
@@ -61,6 +63,8 @@
 - `actions.py` `kind_of()` holds the portal's action words. A new source needs its words added there.
 - `guessing.py` finds many failed logins per account or in total, whatever the address. `scoring.py` sets each action's verdict.
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
+- `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
+  and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
 - `actions.py` joins lines with the closest times first, so a line never takes the place of one that fits better.
 - `clocks.py` `estimate()` is the weaker clock check by time pattern, used only without enough login pairs. Status "estimated".
 - A claim lists at most the first and last 10 actions as evidence, and says so.

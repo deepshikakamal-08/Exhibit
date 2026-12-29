@@ -12,7 +12,6 @@ from .models import LOG_NAMES, Claim, clock_time, in_words
 
 ALL_LOGS = ("auth", "file", "process", "network")
 NO_IMPACT = "No impact can be shown: no mark change or download is recorded"
-NEAR_LOGIN_S = 3600  # failed logins within an hour belong to the same story
 
 
 def count(n, word):
@@ -47,14 +46,16 @@ def address_logs(a):
 
 
 def build(actions, gaps, touched, waves, lost, clock_status):
-    claims = []
+    """Returns the claims, and what each main finding is about (claim id -> kind and actions) for Defence Mode."""
+    claims, subjects = [], {}
     touched_ids = {gap_id: {id(a) for a in group} for gap_id, group in touched.items()}
 
     def add(stage, text, group=(), sources=(), attack=(), extra_gaps=(), proven=True, address=False, why="",
-            topic="", review=False):
+            topic="", review=False, about=None):
         """Status comes only from how many different logs hold a line that supports this exact claim.
         A claim about several actions is only as strong as the weakest of them.
-        address=True: the claim names an address, which only the login log and the firewall can support."""
+        address=True: the claim names an address, which only the login log and the firewall can support.
+        about: kind and actions of a main finding that has no topic, because it is not supported."""
         group = list(group)
         cited = group if len(group) <= c.MAX_CITED else group[:c.MAX_CITED // 2] + group[-c.MAX_CITED // 2:]
         evidence = [e for a in cited for s, e in a.lines.items() if s in sources]
@@ -77,6 +78,8 @@ def build(actions, gaps, touched, waves, lost, clock_status):
                             list(dict.fromkeys(e.id for e in evidence)),
                             list(dict.fromkeys([*linked, *extra_gaps])),
                             list(attack) if status != "not_proven" else [], why, topic, review))
+        if topic or about:
+            subjects[claims[-1].id] = about or (topic, group)
 
     def add_review(stage, text, group=(), sources=(), attack=(), **more):
         """The same facts, but no attack technique: nothing supports an attack."""
@@ -104,7 +107,7 @@ def build(actions, gaps, touched, waves, lost, clock_status):
         _unknowns(add_review, review, list(near_review))
     if not attack:
         _nothing_found(add, actions, waves, review, lost)
-    return claims
+    return claims, subjects
 
 
 def _facts(add, ip, group, actions, lost):
@@ -129,7 +132,7 @@ def _lost(add, lost, gaps, clock_status):
             why += " Addresses in this case come from the firewall log by time only, using an estimated clock."
         whole = [g.id for g in gaps if g.source == source and g.kind != "record_number"
                  and (g.kind == "silence" or g.after_event is g.before_event is None)]
-        add(stage, f"The {LOG_NAMES[source]} {state}. {meaning}", extra_gaps=whole, proven=False, why=why)
+        add(stage, f"The {LOG_NAMES[source]} {state}. {meaning}", extra_gaps=whole, proven=False, why=why, about=("lost", []))
 
 
 def _nothing_found(add, actions, waves, review, lost):
@@ -202,7 +205,7 @@ def _entry(add, ip, where, group, actions, lost):
     first = group[0].when
     logins = [a for a in group if a.login_result == "login_ok"]
     failed = [a for a in actions if ip and a.ip == ip and a.login_result == "login_failed"
-              and abs((a.when - first).total_seconds()) <= NEAR_LOGIN_S]
+              and abs((a.when - first).total_seconds()) <= c.NEAR_LOGIN_S]
     if failed:
         users = ", ".join(sorted({a.user for a in failed}))
         add("entry", f"{count(len(failed), 'failed login')} from {where} for: {users}.",
@@ -212,7 +215,7 @@ def _entry(add, ip, where, group, actions, lost):
     success = next((a for a in logins if any(f.when < a.when for f in failed)), None)
     if success:
         before = [f for f in failed if f.when < success.when
-                  and (success.when - f.when).total_seconds() <= NEAR_LOGIN_S]
+                  and (success.when - f.when).total_seconds() <= c.NEAR_LOGIN_S]
         if before:
             users = in_words(sorted({a.user for a in before}))
             add("entry", f"{count(len(before), 'failed login')} using {users} and the later login as {success.user} "
@@ -225,16 +228,16 @@ def _entry(add, ip, where, group, actions, lost):
     if active and not logins:
         # The login may have lost its address in every log. The account and time can still be shown
         logins = [a for a in actions if a.login_result == "login_ok" and a.ip is None and a.user == active[0].user
-                  and 0 <= (active[0].when - a.when).total_seconds() <= NEAR_LOGIN_S][-1:]
+                  and 0 <= (active[0].when - a.when).total_seconds() <= c.NEAR_LOGIN_S][-1:]
     for a in logins:
         # Without the login log, entry is not judged: no technique, and the card leads with the lost log
         _login(add, a, where, *([], "") if "auth" in lost else (["T1078"], "login"))
     if active and not logins:
         unclear = [a for a in actions if a.kind == "login" and a.login_result is None and a.ip == ip
                    and (ip or a.user == active[0].user)
-                   and abs((a.when - first).total_seconds()) <= NEAR_LOGIN_S]
+                   and abs((a.when - first).total_seconds()) <= c.NEAR_LOGIN_S]
         add("entry", f"How {where} came to use the account is not shown: no successful login line was found.",
-            unclear, proven=False)
+            unclear, proven=False, about=("login", active))
     add("entry", f"Which person was using {where}. Logs show accounts and addresses, not people.", proven=False)
 
 
@@ -247,7 +250,7 @@ def _login(add, a, where, attack=(), topic="login"):
     missing = "" if "auth" in a.lines else "The login log has no line for it. "
     only = "Only the" if missing else "Shown by the"
     add("entry", f"{a.user} logged in {times([a])}.", [a], sources, attack,
-        why=f"{missing}{only} {logs}{' shows that it worked' if missing else ''}.", topic=topic)
+        why=f"{missing}{only} {logs}{' shows that it worked' if missing else ''}.", topic=topic, about=("login", [a]))
 
     if a.ip_by_time_only:
         why = "The login log has no line for it. The firewall saw only this address at that moment, a match by time alone."

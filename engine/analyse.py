@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 
-from . import actions, assess, claims, clocks, gaps, scoring
+from . import actions, assess, claims, clocks, defence, gaps, scoring
 from . import config as c
 from .models import iso
 from .parsers import auth, detect, parse_file
@@ -71,7 +71,7 @@ def steps(files, now=None):
     bad = {r["source"]: [b["line"] for b in r["bad_lines"]] for r in reports.values()}
     found_gaps, touched = gaps.find(events, joined, present, bad, clock_ok)
     yield "gaps", len(found_gaps)
-    conclusions = claims.build(joined, found_gaps, touched, waves, lost, clock_status)
+    conclusions, subjects = claims.build(joined, found_gaps, touched, waves, lost, clock_status)
     yield "claims", len(conclusions)
     gap_ids = {}
     for gap_id, group in touched.items():
@@ -86,6 +86,7 @@ def steps(files, now=None):
             "gaps": [asdict(g) for g in found_gaps],
             "assessment": assess.assess(joined, waves, lost),
             "claims": [asdict(x) for x in conclusions],
+            "challenges": defence.challenge(conclusions, subjects, joined, found_gaps, touched, lost),
             # Which lines were joined as one action. Screens may only draw these links
             "actions": [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when),
                          "events": [e.id for e in a.lines.values()], "gaps": gap_ids.get(id(a), []),

@@ -69,3 +69,10 @@ def test_one_deleted_line_is_one_missing_line(name):
             if not right:
                 wrong.append((seed, n, action, [(g["source"], g["note"][:110]) for g in gaps]))
     assert not wrong, (len(wrong), wrong[:3])
+
+
+def test_actions_in_one_second_keep_the_order_they_were_written_in():
+    steps = [(0.1 + i * 0.05, a, "staff07", 40001) for i, a in enumerate([VIEW, FAILED, LOGIN, EDIT, VIEW, FAILED, ZIP, VIEW])]
+    rows = [[i for i in a["events"] if i.startswith("process")] for a in run(taps(steps))["actions"]]
+    numbers = [int(r[0].split("-")[1]) for r in rows]
+    assert numbers == sorted(numbers)

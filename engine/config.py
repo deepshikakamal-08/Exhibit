@@ -49,8 +49,15 @@ FAILURE_WINDOW_S = 10 * 60
 MANY_FAILURES = 3        # failed logins from one address in the window
 ACCOUNT_FAILURES = 10    # failed logins for one account in the window, from any address
 ALL_FAILURES = 30        # failed logins for all accounts together in the window, if they also outnumber logins that worked
+NEAR_LOGIN_S = 3600      # failed logins within an hour belong to the same story
 NEW_ADDRESS_S = 24 * 3600   # an address counts as new for a user for this long
 MIN_USER_HISTORY = 20       # earlier actions needed before "new address" means anything
 MIN_HISTORY = 100           # actions needed before "rare hour" means anything
 RARE_HOUR_SHARE = 0.02
 SUSPICIOUS = 40             # score that marks an event as suspicious
+
+# Defence Mode: where an innocent explanation becomes less likely
+TYPING_MISTAKES = 5      # more failed logins in a row than this are many for typing mistakes
+SLIP_LIKENESS = 0.8      # two user names at least this alike (0 to 1) can be a typing mistake
+OWN_ADDRESSES = 3        # more addresses than this within minutes are many for one person
+MANY_MISSING = 3         # this many lines missing from one log, all in the unusual activity

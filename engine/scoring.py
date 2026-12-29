@@ -8,6 +8,8 @@ from collections import Counter, defaultdict
 from . import config as c
 from . import guessing
 
+RARE_HOUR = "almost nobody works at this hour"
+
 
 def score(actions, sources):
     """Sets the points and the verdict of every action. Returns the waves of mass password guessing."""
@@ -75,7 +77,7 @@ def score(actions, sources):
         if len(ordinary) >= c.MIN_HISTORY and hours[hour] / len(ordinary) < c.RARE_HOUR_SHARE:
             points.append((c.POINTS_RARE_HOUR, f"Only {hours[hour]} of {len(ordinary)} actions happen between "
                                                f"{hour:02d}:00 and {hour:02d}:59 IST"))
-            a.unusual.append("almost nobody works at this hour")
+            a.unusual.append(RARE_HOUR)
 
         # A login that worked while the same account was being guessed, from an address that is not the user's usual one
         if a.login_result == "login_ok" and a.ip:
