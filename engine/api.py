@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import cases
+from . import cases, report
 from . import config as c
 from .analyse import CaseError
 
@@ -50,6 +50,11 @@ def get_case(case_id: str):
     if not case:
         raise HTTPException(404, "No such case")
     return case
+
+
+@app.post("/cases/{case_id}/report")
+def write_report(case_id: str):
+    return report.write(get_case(case_id))
 
 
 if c.WEB.is_dir():

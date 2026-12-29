@@ -61,3 +61,8 @@ TYPING_MISTAKES = 5      # more failed logins in a row than this are many for ty
 SLIP_LIKENESS = 0.8      # two user names at least this alike (0 to 1) can be a typing mistake
 OWN_ADDRESSES = 3        # more addresses than this within minutes are many for one person
 MANY_MISSING = 3         # this many lines missing from one log, all in the unusual activity
+
+# AI Report
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # GEMINI_API_KEY and GEMINI_MODEL
+AI_SECONDS = 45          # then the offline report is used
+AI_ITEMS = 40            # most sentences sent in one request
