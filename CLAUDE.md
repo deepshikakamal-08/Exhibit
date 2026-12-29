@@ -19,6 +19,8 @@
   run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
 - Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
   Code frozen in 7340a28. Two unseen files, run once by the team in a separate Linux workspace: 0 of 2 found (docs/PUBLIC_DATA.md). On this laptop Windows Defender blocks them. Never claim a better result on unseen data
+- Public Sigma rules for Windows event files: DONE, 1,158 of 1,232 loaded, tests in tests/test_sigma.py and tests/test_sigma_findings.py, results in docs/SIGMA.md.
+  Not tried on unseen data
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -91,6 +93,10 @@
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
   Only guessing makes it "attack". `windows/patterns.py` holds spraying, Kerberoasting and share discovery (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
+- `windows/sigma/` holds the public rules (`rules.json`, made by `tests/get_sigma.py`) and a matcher without eval. It refuses what it does not know, with a reason.
+  A test answers True, False or None (the log cannot say). Only True is a match. `windows/leads.py` groups and links the matches.
+  Claims with topic sigma carry `rule` (title, id, author, level, link, attack_ids, innocent), are always `review`, have no ATT&CK ID of ours and their own section, never a card.
+  The licence (DRL 1.1) needs title, id, author and link on screen and in NOTICE. Show links as plain text.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
 - `instructions.py` finds log text aimed at an AI, by patterns. Clever wording can get past it. The report does not rely on it.

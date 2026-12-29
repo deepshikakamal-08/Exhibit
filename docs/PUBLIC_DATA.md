@@ -127,6 +127,9 @@ The finding says it could be the real user.
 - Tickets with strong encryption
 - The wrong link to the login, described above. It is not fixed
 
+### With the public Sigma rules
+Added later on 30 December. 2 more rules match in the second file, none in the first. Details, times and misses are in [SIGMA.md](SIGMA.md).
+
 ## The two unseen files: 0 of 2 found
 Two more files were chosen for one run after freezing the code (commit `7340a28`):
 `discovery/host/empire_find_localadmin_smb_svcctl_OpenSCManager` and `lateral_movement/host/empire_smbexec_dcerpc_smb_svcctl`.
@@ -142,4 +145,5 @@ contain the text of real attack scripts. We did not switch Defender off or work 
 | SMBexec | **No** | It started a new service (events 7045 and 4697), which this version does not read |
 
 This is the only result on unseen data for these rules, and it is a miss. The team reported it. The run itself is not in this repository.
-Both files are known now, so they can no longer be used as unseen data.
+Both files are known now, so they can no longer be used as unseen data. Events 7045 and 4697 are read since the Sigma rules were added,
+but only by those rules. Neither file was run again, so this result stays 0 of 2.

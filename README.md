@@ -82,6 +82,9 @@ and shares opened on several computers. ML and the AI wording are off for these 
 We tried it on two public files from [OTRF Security-Datasets](https://github.com/OTRF/Security-Datasets) (MIT). What it found and missed is in
 [docs/PUBLIC_DATA.md](docs/PUBLIC_DATA.md).
 
+Such a file is also checked against 1,158 public [Sigma](https://github.com/SigmaHQ/sigma) rules (DRL 1.1, authors in [NOTICE](NOTICE)).
+A match is a lead, not proof, and never more than "needs review". See [docs/SIGMA.md](docs/SIGMA.md).
+
 ![A public Windows event file](docs/screenshots/13-windows.png)
 
 ## The AI report

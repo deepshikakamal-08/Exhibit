@@ -96,7 +96,7 @@ export function RuleMatches({ current, ...shared }: Shared & { current: Case }) 
 }
 
 function RuleSource({ rule }: { rule: SigmaRule }) {
-  const rows = [["Level", rule.level], ["ATT&CK", rule.attack_ids.join(", ") || "none given"], ["Known to be innocent", rule.innocent.join(". ") || "nothing given"],
+  const rows = [["Level", rule.level], ["ATT&CK", rule.attack_ids.join(", ") || "none given"], ["Known false alarms", rule.innocent.join(". ") || "nothing given"],
     ["Author", rule.author], ["Rule ID", rule.id], ["Source", rule.link]];
   return (
     <details className="px-5 pb-5">
