@@ -7,11 +7,26 @@ DATA = Path(os.environ.get("EXHIBIT_DATA", Path(__file__).resolve().parent.paren
 LIVE = DATA / "live"
 CASES = DATA / "cases"
 PORT = 8001
+DATABASE = "exhibit.db"  # inside CASES, which is not in git
+DATABASE_WAIT_S = 60       # how long one import waits for another one to finish writing
 WEB = Path(__file__).resolve().parent.parent / "web" / "out"  # the built web screen
 
 MAX_FILES = 4
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_LINE_CHARS = 10_000
+IMPORT_FILE_BYTES = 512 * 1024 * 1024  # for python -m engine.import_logs, which has no browser that must stay quick
+
+# What the browser gets first (brief.py), and the search
+FIRST_ACTIONS = 500      # joined actions drawn on the evidence board. All others are dots
+FIRST_GAPS = 500
+FIRST_GAP_LINES = 12     # lines behind one gap that the screen links to
+FIRST_BAD_LINES = 50
+BOARD_STEPS = 600        # the board is about 1,200 pixels wide, so more dots than this would cover each other
+PAGE = 200               # lines in one page
+CASES_LISTED = 100
+SEARCH_CHARS = 300
+SEARCH_STARS = 3         # each star makes the comparison slower
+SEARCH_HINTS = 30
 
 # Windows event files only (engine/windows). One file holds many logs, so it may be larger. All other files keep the limits above
 WINDOWS_FILE_BYTES = 64 * 1024 * 1024

@@ -1,24 +1,27 @@
 """Web API for Exhibit A. Text in the answers comes from untrusted logs: screens must show it as text, not HTML."""
 import json
 import mimetypes
+import sqlite3
 from itertools import chain
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi import Body, FastAPI, HTTPException, Query, UploadFile
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import cases, report
 from . import config as c
 from .analyse import CaseError
+from .search import SearchError
 
 mimetypes.add_type("text/javascript", ".js")  # some Windows setups register .js as plain text
 app = FastAPI(title="Exhibit A engine")
 
 
-def answer(get_files, stream):
+def answer(get_files, stream, short):
     """The finished case, or with stream=true one JSON line per finished step and the case as the last line."""
     try:
-        steps = cases.create_steps(get_files())
+        steps = cases.create_steps(get_files(), short)
         first = next(steps)  # problems with the upload show up before the first step ends
     except CaseError as problem:
         raise HTTPException(400, str(problem))
@@ -30,13 +33,13 @@ def answer(get_files, stream):
 
 
 @app.post("/cases")
-def upload(files: list[UploadFile], stream: bool = False):
-    return answer(lambda: [(f.filename or "", cases.read_upload(f.file)) for f in files[:c.MAX_FILES + 1]], stream)
+def upload(files: list[UploadFile], stream: bool = False, short: bool = False):
+    return answer(lambda: [(f.filename or "", cases.read_upload(f.file)) for f in files[:c.MAX_FILES + 1]], stream, short)
 
 
 @app.post("/cases/live")
-def live(stream: bool = False):
-    return answer(cases.snapshot, stream)
+def live(stream: bool = False, short: bool = False):
+    return answer(cases.snapshot, stream, short)
 
 
 @app.get("/live")
@@ -44,12 +47,44 @@ def live_status():
     return cases.live_status()
 
 
-@app.get("/cases/{case_id}")
-def get_case(case_id: str):
-    case = cases.report_case(case_id)
-    if not case:
+@app.exception_handler(sqlite3.Error)
+def database_problem(request, problem):
+    return JSONResponse({"detail": f"The database of saved cases cannot be read ({problem}). New logs can still be investigated."}, 503)
+
+
+@app.exception_handler(ValueError)
+def wrong_request(request, problem):
+    if not isinstance(problem, (CaseError, SearchError)):  # only these two have messages meant for the screen
+        raise problem
+    return JSONResponse({"detail": str(problem)}, 400)
+
+
+def found(answered):
+    if answered is None:
         raise HTTPException(404, "No such case")
-    return case
+    return answered
+
+
+@app.get("/cases")
+def past_cases():
+    return cases.past()
+
+
+@app.get("/cases/{case_id}")
+def get_case(case_id: str, short: bool = False):
+    return found(cases.report_case(case_id, short))
+
+
+@app.get("/cases/{case_id}/events")
+def events(case_id: str, search: str = "", flagged: bool = False, page: Annotated[int, Query(ge=0, le=10**6)] = 0):
+    """One page of lines, in time order. The search language is in search.py."""
+    return found(cases.page(case_id, search, flagged, page))
+
+
+@app.post("/cases/{case_id}/lines")
+def some_lines(case_id: str, ids: Annotated[list[str], Body(max_length=1000)]):
+    """Lines by their id, for evidence that is not on the screen yet."""
+    return {"events": found(cases.lines(case_id, ids))}
 
 
 @app.post("/cases/{case_id}/report")
