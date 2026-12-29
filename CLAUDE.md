@@ -3,6 +3,7 @@
 ## 0. Status (update after each part)
 - Part A, fake exam portal: DONE
 - Part B, engine: DONE
+- Part D, fixes from the real phone test: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard, chatbot or AI report yet
 - CUT, do not build: Exhibit A login, dashboard, landing page
   (the fake portal still has its own login page, because that is what gets attacked)
@@ -29,12 +30,14 @@
 ## 3. Data shapes
 - Event: id, source (auth|file|process|network), host, user, raw_time, time_utc, clock_fix_s, record_no,
   action, object, src_ip, dst_ip, port, pid, ppid, score, reasons[], file, line, raw
-- Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note
+- Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
-  evidence[], gaps[], attack_ids[]
+  evidence[], gaps[], attack_ids[], why
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
 - Marks values are not logged, so any claim about old or new marks is not_proven.
+- A login and the address it came from are two claims, each with its own status.
+- A merged claim is only as strong as its weakest part. Never loosen a rule to improve a result.
 - Unknown source: return an unknown value, never a guess.
 
 ### Engine layout (`venv\Scripts\python.exe -m engine`, http://127.0.0.1:8001)
@@ -53,6 +56,7 @@
 - After changing `web/`, run `npm --prefix web run build`. `web/out` is not in git.
 - `src/app/page.tsx` holds the state, `src/components/` has one file per section, `src/lib/types.ts` mirrors the engine shapes.
 - `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
+- `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.
 - Red means only one thing: not proven or missing. The one animation is a claim's status changing.
 - No external links, fonts or scripts, and never `dangerouslySetInnerHTML`. Tests check both.

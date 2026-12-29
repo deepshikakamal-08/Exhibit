@@ -103,7 +103,7 @@ def test_too_few_pairs_means_clock_not_verified():
 def test_attack_claims(attack):
     result = run(attack)
     claims = result["claims"]
-    login = next(c for c in claims if "was logged in from 192.168.1.200" in c["text"])
+    login = next(c for c in claims if c["text"].startswith("staff07 logged in at"))
     assert (login["status"], login["attack_ids"]) == ("corroborated", ["T1078"])
     ids = {e["id"] for e in result["events"]}
     gaps = {g["id"] for g in result["gaps"]}
@@ -119,31 +119,37 @@ def test_shapes(attack):
     assert set(result["events"][0]) == set(
         "id source host user raw_time time_utc clock_fix_s record_no action object src_ip dst_ip port pid ppid "
         "score reasons file line raw".split())
-    assert set(result["gaps"][0]) == set("id source kind after_event before_event missing_count note".split())
-    assert set(result["claims"][0]) == set("id stage text status evidence gaps attack_ids".split())
+    assert set(result["gaps"][0]) == set("id source kind after_event before_event missing_count note evidence".split())
+    assert set(result["claims"][0]) == set("id stage text status evidence gaps attack_ids why".split())
     assert all("deleted or never logged" in g["note"] for g in result["gaps"])
 
 
 # ---------- deleted lines ----------
+
+def missing(result, source, kind, at_end=False):
+    """How many records are missing. Counting records, not gaps: a deleted line can sit next to a natural failure."""
+    return sum(g["missing_count"] for g in result["gaps"] if g["source"] == source and g["kind"] == kind
+               and (g["before_event"] is None or not at_end))
+
 
 @pytest.mark.parametrize("source", FILES)
 def test_one_deleted_line_in_the_middle(clean, source):
     before = run(clean)
     for number in (101, 700, 1100):
         after = run(without(clean, FILES[source], number))
-        extra = len(after["gaps"]) - len(before["gaps"])
-        # process and firewall lines leave two traces: a skipped number and a missing partner
-        assert extra == (2 if source in ("process", "network") else 1)
+        for log in FILES:
+            assert missing(after, log, "orphan") - missing(before, log, "orphan") == (log == source)
+            # process and firewall lines leave a second trace: a skipped number
+            skipped = missing(after, log, "record_number") - missing(before, log, "record_number")
+            assert skipped == (log == source and log in ("process", "network"))
 
 
 @pytest.mark.parametrize("source", FILES)
 def test_last_lines_deleted_from_one_log(clean, source):
     """The numbers cannot show this, only the other logs can."""
     before, after = run(clean), run(without(clean, FILES[source], -1, -2))
-    new = [g for g in after["gaps"] if g["source"] == source and g["before_event"] is None]
-    assert sum(g["missing_count"] for g in new) == 2
-    assert all(g["kind"] == "orphan" for g in new)
-    assert len(after["gaps"]) == len(before["gaps"]) + 2
+    assert missing(after, source, "orphan", at_end=True) - missing(before, source, "orphan", at_end=True) == 2
+    assert missing(after, source, "record_number") <= missing(before, source, "record_number")
 
 
 def test_not_detected_last_action_deleted_from_all_logs():
@@ -199,8 +205,8 @@ def test_auth_lines_of_the_attack_deleted(attack):
     """The attacker hides in auth.log. The address then comes from the firewall, by time only."""
     rows = attack["auth.log"].splitlines(keepends=True)
     result = run({**attack, "auth.log": b"".join(r for r in rows if b"192.168.1.200" not in r)})
-    login = next(c for c in result["claims"] if "was logged in from 192.168.1.200" in c["text"])
-    assert login["status"] == "single_source" and "matched by time only" in login["text"]
+    login = next(c for c in result["claims"] if c["text"].startswith("staff07 logged in at"))
+    assert login["status"] == "single_source" and "process log" in login["why"]
     # No claim that names the address may be stronger than that one firewall line
     named = [c for c in result["claims"] if "192.168.1.200" in c["text"]]
     assert named and all(c["status"] != "corroborated" for c in named)
@@ -222,7 +228,7 @@ def test_two_possible_addresses_means_no_address():
     third = logs["firewall.log"].splitlines()[2]
     logs["firewall.log"] += third.replace(b"10.0.0.5:5002", b"10.0.0.9:6000") + b"\n"
     result = run(without(logs, "auth.log", 2))
-    assert sum("No matching auth line for the action in network-" in g["note"] for g in result["gaps"]) == 2
+    assert sum("a connection from" in g["note"] for g in result["gaps"]) == 2
 
 
 def test_natural_failure_is_a_gap_not_an_accusation(clean, tmp_path):
@@ -239,6 +245,118 @@ def test_counters_are_independent():
     result = run(without(logs, "process.jsonl", 2))
     gaps = [g for g in result["gaps"] if g["kind"] == "record_number"]
     assert [g["source"] for g in gaps] == ["process"]
+
+
+# ---------- what the real phone test showed ----------
+
+PHONE = "192.168.1.77"
+
+
+def phone(logs, *steps, gap=5):
+    """Add actions from a phone to all four seeded logs. steps: (action, user).
+    gap: seconds between them. With gap=0 they all share one second and one connection."""
+    added = {n: [] for n in FILES.values()}
+    audit = {"login_failed": "read,data/users.json", "login_ok": "read,data/users.json",
+             "view_marks": "read,data/marks.csv", "edit_mark": "modify,data/marks.csv#STU012.Maths",
+             "download_marks": "export,data/exports/x.zip"}
+    words = {"login_failed": "Failed password", "login_ok": "Accepted password"}
+    record = json.loads(logs["process.jsonl"].splitlines()[-1])["record_no"]
+    seq = int(re.search(rb"seq=(\d+)", logs["firewall.log"].splitlines()[-1])[1])
+    for i, (action, user) in enumerate(steps, 1):
+        t = int(NOW.timestamp()) + 60 + i * gap
+        port = 40000 + (i if gap else 0)
+        when, utc = datetime.fromtimestamp(t, config.LOCAL_ZONE), datetime.fromtimestamp(t, timezone.utc)
+        verb = words.get(action, f"Authorized {action}")
+        command = "python.exe portal/zip_marks.py a b" if action == "download_marks" else f"portal {action}"
+        added["auth.log"].append(f"{when:%b %d %H:%M:%S} h portal[1]: {verb} for {user} from {PHONE} port {port}")
+        added["file_audit.csv"].append(f"{when.isoformat()},{user},{audit[action]}")
+        added["process.jsonl"].append(json.dumps({"time": utc.isoformat(), "record_no": record + i, "pid": 1, "ppid": 0,
+                                                  "command": command, "user": user}))
+        added["firewall.log"].append(
+            f"{t + 420} seq={seq + i} src={PHONE}:{port} dst=192.168.1.10:8000 bytes=600")
+    return {n: d + ("\n".join(added[n]) + "\n").encode() for n, d in logs.items()}
+
+
+REAL_CASE = [("login_failed", "deepshika"), ("login_failed", "deepshika"), ("login_ok", "staff07"),
+             ("view_marks", "staff07"), ("download_marks", "staff07"), ("download_marks", "staff07")]
+
+
+def one(result, start):
+    """The only claim that starts with this text."""
+    found = [c for c in result["claims"] if c["text"].startswith(start)]
+    assert len(found) == 1, (start, [c["text"] for c in result["claims"]])
+    return found[0]
+
+
+def test_login_and_its_address_are_two_claims(clean):
+    logs = phone(clean, *REAL_CASE)
+    login, source = (one(run(logs), t) for t in ("staff07 logged in at", "The login by staff07"))
+    assert login["status"] == source["status"] == "corroborated" and login["why"] and source["why"]
+
+    result = run(without(logs, "auth.log", -4))  # the login line, as deleted in the real test
+    login, source = one(result, "staff07 logged in at"), one(result, "The login by staff07")
+    # Only the process log shows success. The file log shows the user list was read, which a failed login does too
+    assert login["status"] == "single_source" and [e.split("-")[0] for e in login["evidence"]] == ["process"]
+    assert "no line for it" in login["why"] and login["gaps"]
+    assert source["status"] == "single_source" and [e.split("-")[0] for e in source["evidence"]] == ["network"]
+    assert PHONE in source["text"] and "by time" in source["why"]
+
+
+def test_login_known_but_address_gone(clean):
+    logs = without(phone(clean, *REAL_CASE), "auth.log", -4)
+    result = run(without(logs, "firewall.log", -4))
+    login, source = one(result, "staff07 logged in at"), one(result, "Where the login by staff07")
+    assert login["status"] == "single_source"
+    assert (source["status"], source["evidence"]) == ("not_proven", []) and source["gaps"]
+
+
+def test_login_claim_cites_its_own_firewall_line(clean):
+    """A phone sends the login and the first page views over one connection in the same second."""
+    logs = phone(clean, ("login_ok", "staff07"), *[("view_marks", "staff07")] * 3, gap=0)
+    first = len(clean["firewall.log"].splitlines()) + 1
+    for case in (logs, without(logs, "auth.log", -4)):
+        assert f"network-{first}" in one(run(case), "The login by staff07")["evidence"]
+
+
+def test_repeats_are_merged_with_all_evidence(clean):
+    result = run(phone(clean, *REAL_CASE))
+    made, sent = one(result, "staff07 made a zip"), one(result, "The marks zip was sent")
+    for claim, lines in ((made, 6), (sent, 4)):
+        assert "2 times" in claim["text"] and "18:01:25 and 18:01:30 IST on 29 Dec 2026" in claim["text"]
+        assert claim["status"] == "corroborated" and len(set(claim["evidence"])) == lines
+    assert one(result, "Whether the downloaded marks were opened")["status"] == "not_proven"
+
+
+def test_a_merged_claim_is_only_as_strong_as_its_weakest_part(clean):
+    logs = without(phone(clean, *REAL_CASE), "auth.log", -1)
+    made = one(run(without(logs, "file_audit.csv", -1)), "staff07 made a zip")
+    assert made["status"] == "single_source" and "weakest" in made["why"] and len(made["evidence"]) == 4
+
+
+def test_every_view_is_counted_even_quick_refreshes(clean):
+    logs = phone(clean, *REAL_CASE[:3], *[("view_marks", "staff07")] * 4)
+    assert "4 times" in one(run(logs), "staff07 opened the marks page")["text"]
+    views = one(run(phone(clean, REAL_CASE[2], *[("view_marks", "staff07")] * 4, gap=0)), "staff07 opened the marks page")
+    assert "4 times" in views["text"] and len(views["evidence"]) == 16
+
+
+def test_failed_logins_are_linked_to_a_later_success_by_address(clean):
+    link = one(run(phone(clean, *REAL_CASE)), "2 failed logins using deepshika and the later login as staff07")
+    assert link["status"] == "corroborated" and len(link["evidence"]) == 6 and "address" in link["why"]
+    # A success before the failures, or no success at all, is not linked
+    for steps in ([REAL_CASE[2], REAL_CASE[3], *REAL_CASE[:2]], REAL_CASE[:2] * 2):
+        assert not any("came from the same address" in c["text"] for c in run(phone(clean, *steps))["claims"])
+
+
+def test_gaps_use_plain_words_and_keep_ids_as_evidence(clean):
+    result = run(without(phone(clean, *REAL_CASE), "auth.log", -4))
+    ids = {e["id"] for e in result["events"]}
+    for g in result["gaps"]:
+        assert not re.search(r"\b(auth|file|process|network)-\d+", g["note"])
+        assert set(g["evidence"]) <= ids and (g["evidence"] or g["kind"] == "record_number")
+    gap = next(g for g in result["gaps"] if g["id"] in one(result, "staff07 logged in at")["gaps"])
+    assert "recorded a login attempt as staff07" in gap["note"] and "The login log has no line for it" in gap["note"]
+    assert {e.split("-")[0] for e in gap["evidence"]} == {"file", "process", "network"}
 
 
 # ---------- bad, odd and hostile input ----------

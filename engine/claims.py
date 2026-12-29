@@ -7,15 +7,36 @@ T1560 Archive Collected Data, T1565.001 Stored Data Manipulation.
 from collections import defaultdict
 
 from . import config as c
-from .models import Claim
+from .models import LOG_NAMES, Claim, clock_time, in_words
 
-
-def clock_time(a):
-    return a.when.astimezone(c.LOCAL_ZONE).strftime("%d %b %Y %H:%M:%S IST")
+ALL_LOGS = ("auth", "file", "process", "network")
+NEAR_LOGIN_S = 3600  # failed logins within an hour belong to the same story
 
 
 def count(n, word):
     return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
+def times(group):
+    """'at 29 Dec 2026 15:52:12 IST', or 'at 15:52:12 and 15:52:19 IST on 29 Dec 2026'."""
+    local = [a.when.astimezone(c.LOCAL_ZONE) for a in group]
+    if len(group) == 1:
+        return f"at {clock_time(group[0].when)}"
+    if len({t.date() for t in local}) == 1:
+        return f"at {in_words([f'{t:%H:%M:%S}' for t in local])} IST on {local[0]:%d %b %Y}"
+    return f"at {in_words([f'{t:%d %b %Y %H:%M:%S}' for t in local])} IST"
+
+
+def repeat(group):
+    return "" if len(group) == 1 else f" {len(group)} times"
+
+
+def by(group, key):
+    """Split a list of actions into {key: actions}, in the order they first appear."""
+    parts = defaultdict(list)
+    for a in group:
+        parts[key(a)].append(a)
+    return parts
 
 
 def address_logs(a):
@@ -26,49 +47,52 @@ def address_logs(a):
 def build(actions, gaps, touched):
     claims = []
 
-    def add(stage, text, group=(), sources=(), attack=(), extra_gaps=(), proven=True, address=False):
+    def add(stage, text, group=(), sources=(), attack=(), extra_gaps=(), proven=True, address=False, why=""):
         """Status comes only from how many different logs hold a line that supports this exact claim.
-        address=True: the claim names an address, which only auth.log and the firewall can support."""
+        A claim about several actions is only as strong as the weakest of them.
+        address=True: the claim names an address, which only the login log and the firewall can support."""
         evidence = [e for a in group for s, e in a.lines.items() if s in sources]
-        # Judge by the weakest action in the group
-        logs = min((sum(s in a.lines for s in sources) for a in group), default=0)
-        if address and logs:
-            logs = min(logs, *(address_logs(a) for a in group))
-            if any(a.ip_by_time_only for a in group):
-                text += " The address was matched by time only."
+        support = [sum(s in a.lines for s in sources) for a in group]
+        if address:
+            support = [min(n, address_logs(a)) for n, a in zip(support, group)]
+        logs = min(support, default=0)
         status = "not_proven" if not proven or logs == 0 else "single_source" if logs == 1 else "corroborated"
+        if status != "not_proven" and not why:
+            if address and any(a.ip_by_time_only for a in group):
+                why = "For at least one of these, the address was matched by time only."
+            elif min(logs, 2) < min(max(support), 2):
+                why = "Rated by the weakest part: at least one of these is in a single log."
         linked = [g.id for g in gaps if any(a is b for a in touched[g.id] for b in group)]
-        claims.append(Claim(f"claim-{len(claims) + 1}", stage, text, status, [e.id for e in evidence],
+        claims.append(Claim(f"claim-{len(claims) + 1}", stage, text, status,
+                            list(dict.fromkeys(e.id for e in evidence)),
                             list(dict.fromkeys([*linked, *extra_gaps])),
-                            list(attack) if status != "not_proven" else []))
+                            list(attack) if status != "not_proven" else [], why))
 
-    suspects = defaultdict(list)
-    for a in actions:
-        if any(e.score >= c.SUSPICIOUS for e in a.lines.values()):
-            suspects[a.ip].append(a)
-
-    if not suspects:
-        add("entry", "No suspicious login stands out in these logs. That does not show that none happened.",
-            extra_gaps=[g.id for g in gaps])
+    suspicious = [a for a in actions if any(e.score >= c.SUSPICIOUS for e in a.lines.values())]
+    if not suspicious:
+        add("entry", "No suspicious login stands out in these logs. That does not show that none happened.")
         add("action", "No suspicious actions stand out in these logs. That does not show that none happened.")
         add("impact", "No impact can be shown from these logs. Marks values are not logged.")
         return claims
 
-    for ip, group in suspects.items():
+    near = {}
+    for ip, group in by(suspicious, lambda a: a.ip).items():
         where = ip or "an unknown address"
         _entry(add, ip, where, group, actions)
         _actions(add, where, group)
-        _impact(add, where, group, _nearby(group, gaps, touched, actions))
+        _impact(add, where, group)
+        near.update(dict.fromkeys(_nearby(group, gaps, touched, actions)))
+    _unknowns(add, suspicious, list(near))
     return claims
 
 
 def _nearby(group, gaps, touched, actions):
     """Gaps inside the suspicious period: by touched action, or by the lines on either side."""
     start, end = group[0].when, group[-1].when
-    times = {e.id: e.when for a in actions for e in a.lines.values()}
+    when = {e.id: e.when for a in actions for e in a.lines.values()}
     near = []
     for g in gaps:
-        after, before = times.get(g.after_event), times.get(g.before_event)
+        after, before = when.get(g.after_event), when.get(g.before_event)
         inside = g.kind != "orphan" and after and before and after <= end and before >= start
         if inside or any(start <= a.when <= end for a in touched[g.id]):
             near.append(g.id)
@@ -77,60 +101,115 @@ def _nearby(group, gaps, touched, actions):
 
 def _entry(add, ip, where, group, actions):
     first = group[0].when
+    logins = [a for a in group if a.login_result == "login_ok"]
     failed = [a for a in actions if ip and a.ip == ip and a.login_result == "login_failed"
-              and abs((a.when - first).total_seconds()) <= 3600]
+              and abs((a.when - first).total_seconds()) <= NEAR_LOGIN_S]
     if failed:
         users = ", ".join(sorted({a.user for a in failed}))
         add("entry", f"{count(len(failed), 'failed login')} from {where} for: {users}.",
             failed, ("auth", "process", "network"), ["T1110.001"], address=True)
-    logins = [a for a in group if a.login_result == "login_ok"]
-    for a in logins:
-        # file_audit only shows the user list was read, not that the login worked, so it does not count.
-        # A firewall line matched by time only cannot support the login either
-        sources = ("auth", "process") if a.ip_by_time_only else ("auth", "process", "network")
-        add("entry", f"{a.user} was logged in from {where} at {clock_time(a)}.", [a], sources, ["T1078"], address=True)
+
+    # Same address, any user name: people often guess several names before one works
+    success = next((a for a in logins if any(f.when < a.when for f in failed)), None)
+    if success:
+        before = [f for f in failed if f.when < success.when
+                  and (success.when - f.when).total_seconds() <= NEAR_LOGIN_S]
+        if before:
+            users = in_words(sorted({a.user for a in before}))
+            add("entry", f"{count(len(before), 'failed login')} using {users} and the later login as {success.user} "
+                         f"{times([success])} came from the same address, {where}.",
+                [*before, success], ("auth", "network"), ["T1110.001"], address=True,
+                why="Linked by address only. More than one person can share an address."
+                    + (" The later login was matched to it by time only." if success.ip_by_time_only else ""))
+
     active = [a for a in group if a.kind in ("view", "edit", "download")]
     if active and not logins:
+        # The login may have lost its address in every log. The account and time can still be shown
+        logins = [a for a in actions if a.login_result == "login_ok" and a.ip is None and a.user == active[0].user
+                  and 0 <= (active[0].when - a.when).total_seconds() <= NEAR_LOGIN_S][-1:]
+    for a in logins:
+        _login(add, a, where)
+    if active and not logins:
         unclear = [a for a in actions if a.kind == "login" and a.login_result is None and a.ip == ip
-                   and abs((a.when - first).total_seconds()) <= 3600]
+                   and abs((a.when - first).total_seconds()) <= NEAR_LOGIN_S]
         add("entry", f"How {where} got into the account is not shown: no successful login line was found.",
             unclear, proven=False)
     add("entry", f"Which person was using {where}. Logs show accounts and addresses, not people.", proven=False)
 
 
+def _login(add, a, where):
+    """That the account logged in, and where from, are two facts with different evidence."""
+    # The file log only shows the user list was read, not that the login worked, so it does not count.
+    # A firewall line matched by time only cannot support the login either
+    sources = ("auth", "process") if a.ip_by_time_only else ("auth", "process", "network")
+    logs = in_words([LOG_NAMES[s] for s in sources if s in a.lines])
+    missing = "" if "auth" in a.lines else "The login log has no line for it. "
+    only = "Only the" if missing else "Shown by the"
+    add("entry", f"{a.user} logged in {times([a])}.", [a], sources, ["T1078"],
+        why=f"{missing}{only} {logs}{' shows that it worked' if missing else ''}.")
+
+    if a.ip_by_time_only:
+        why = "The login log has no line for it. The firewall saw only this address at that moment, a match by time alone."
+    elif address_logs(a) == 2:
+        why = "The login log and the firewall log name the same address and port."
+    else:
+        why = "Only the login log names the address."
+    if a.ip:
+        add("entry", f"The login by {a.user} {times([a])} came from {where}.", [a], ("auth", "network"),
+            address=True, why=why)
+    else:
+        add("entry", f"Where the login by {a.user} {times([a])} came from.", [a], proven=False,
+            why="No remaining line names an address for it.")
+
+
 def _actions(add, where, group):
-    logs = ("auth", "file", "process", "network")
-    views = [a for a in group if a.kind == "view"]
-    if views:
-        users = ", ".join(sorted({a.user for a in views}))
-        add("action", f"{users} opened the marks page {count(len(views), 'time')} from {where}.", views, logs, ["T1213"],
-            address=True)
-    for a in (a for a in group if a.kind == "edit"):
-        # Only file_audit says which mark. The other logs only show that some mark was edited
-        if "file" in a.lines:
-            target = a.lines["file"].object.partition("#")[2] or "an unknown mark"
-            add("action", f"{a.user} changed a mark at {clock_time(a)}.", [a], logs, ["T1565.001"])
-            add("action", f"The mark changed at {clock_time(a)} was {target}.", [a], ("file",), ["T1565.001"])
+    for user, views in by([a for a in group if a.kind == "view"], lambda a: a.user).items():
+        add("action", f"{user} opened the marks page {count(len(views), 'time')} from {where}.", views, ALL_LOGS,
+            ["T1213"], address=True)
+    edits = [a for a in group if a.kind == "edit"]
+    for user, mine in by(edits, lambda a: a.user).items():
+        what = "a mark" if len(mine) == 1 else f"marks{repeat(mine)},"
+        add("action", f"{user} changed {what} {times(mine)}.", mine, ALL_LOGS, ["T1565.001"])
+    # Only the file log says which mark. The other logs only show that some mark was edited
+    for target, same in by(edits, _target).items():
+        if target:
+            add("action", f"The changed mark was {target}, {times(same)}.", same, ("file",), ["T1565.001"])
         else:
-            add("action", f"{a.user} changed a mark at {clock_time(a)}.", [a], logs, ["T1565.001"])
-            add("action", f"Which mark was changed at {clock_time(a)} is unknown: no file_audit line.", [a],
-                proven=False)
-    for a in (a for a in group if a.kind == "download"):
-        add("action", f"{a.user} made a zip of all marks at {clock_time(a)}.", [a],
+            add("action", f"Which mark was changed {times(same)} is unknown.", same, proven=False,
+                why="The file log is the only log that names the mark, and it has no line for this.")
+    for user, mine in by([a for a in group if a.kind == "download"], lambda a: a.user).items():
+        add("action", f"{user} made a zip of all marks{repeat(mine)} {times(mine)}.", mine,
             ("auth", "file", "process"), ["T1213", "T1560"])
 
 
-def _impact(add, where, group, nearby):
+def _target(a):
+    """'STU012 Maths', or None when no line names the mark."""
+    if "file" not in a.lines:
+        return None
+    return a.lines["file"].object.partition("#")[2].replace(".", " ") or None
+
+
+def _impact(add, where, group):
     edits = [a for a in group if a.kind == "edit"]
     if edits:
         add("impact", f"Stored marks were changed {count(len(edits), 'time')} from {where}.", edits,
             ("auth", "file", "process"), ["T1565.001"], address=True)
+    downloads = [a for a in group if a.kind == "download"]
+    if downloads:
+        sizes = in_words([a.lines["network"].object.split(", ")[-1] if "network" in a.lines else "size unknown"
+                          for a in downloads])
+        add("impact", f"The marks zip was sent to {where}{repeat(downloads)} {times(downloads)} ({sizes}).", downloads,
+            ("auth", "network"), address=True)
+
+
+def _unknowns(add, suspicious, nearby):
+    """What the logs can never show. Said once for the whole case."""
+    edits = [a for a in suspicious if a.kind == "edit"]
+    downloads = [a for a in suspicious if a.kind == "download"]
+    if edits:
         add("impact", "The old and new values of the changed marks. No log records mark values.", edits, proven=False)
-    for a in (a for a in group if a.kind == "download"):
-        size = a.lines["network"].object.split(", ")[-1] if "network" in a.lines else "an unknown number of bytes"
-        add("impact", f"The marks zip was sent to {where} at {clock_time(a)} ({size}).", [a], ("auth", "network"),
-            address=True)
-        add("impact", "Whether the downloaded marks were opened, kept or shared.", [a], proven=False)
+    if downloads:
+        add("impact", "Whether the downloaded marks were opened, kept or shared.", downloads, proven=False)
     if nearby:
         add("impact", f"Whether anyone removed log lines. {count(len(nearby), 'evidence gap')} in this period, "
                       "but each line was deleted or never logged, and the logs cannot tell which.",

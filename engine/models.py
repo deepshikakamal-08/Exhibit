@@ -2,7 +2,18 @@
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 
-SOURCES = ("auth", "file", "process", "network")
+from .config import LOCAL_ZONE
+
+LOG_NAMES = {"auth": "login log", "file": "file log", "process": "process log", "network": "firewall log"}
+
+
+def clock_time(when):
+    return when.astimezone(LOCAL_ZONE).strftime("%d %b %Y %H:%M:%S IST")
+
+
+def in_words(items):
+    """['a', 'b', 'c'] to 'a, b and c'."""
+    return " and ".join(filter(None, [", ".join(items[:-1]), *items[-1:]]))
 
 
 def iso(when):
@@ -48,6 +59,7 @@ class Gap:
     before_event: str | None
     missing_count: int
     note: str
+    evidence: list = field(default_factory=list)  # lines in other logs that recorded the action
 
 
 @dataclass
@@ -59,3 +71,4 @@ class Claim:
     evidence: list
     gaps: list
     attack_ids: list
+    why: str = ""  # one line on why it has this status

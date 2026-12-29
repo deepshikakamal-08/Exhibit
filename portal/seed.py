@@ -17,8 +17,8 @@ SERVER_IP = "192.168.1.10"
 ATTACKER_IP = "192.168.1.200"
 PORTAL_PID = 4120
 # Response sizes measured on the live portal
-SIZES = {"login_ok": (37, 37), "login_failed": (1373, 1373), "view_marks": (5425, 5440),
-         "edit_mark": (5480, 5492), "download_marks": (625, 640)}
+SIZES = {"login_ok": (37, 37), "login_failed": (1808, 1808), "view_marks": (5450, 5465),
+         "edit_mark": (37, 37), "download_marks": (625, 640)}
 
 
 def make_event(rng, when, user, ip, action, target=None):

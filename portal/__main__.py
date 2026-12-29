@@ -6,6 +6,7 @@ import segno
 import uvicorn
 
 from . import config as c
+from . import marks
 from .seed import build
 
 
@@ -26,6 +27,7 @@ def main():
     if not c.STATE.exists():
         build()
         print("No data found, so clean logs and marks were created.")
+    marks.write_users()  # the password always matches the hint, even after New Year
     ips = lan_ips()
     print("\nDEMO EXAM PORTAL (fake data). The phone must be on the same Wi-Fi.")
     if ips:

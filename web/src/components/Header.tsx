@@ -1,13 +1,19 @@
 import { useRef } from "react";
 
-interface Props { busy: boolean; hasCase: boolean; onLive: () => void; onUpload: (files: File[]) => void }
+interface Props { busy: boolean; hasCase: boolean; onLive: () => void; onUpload: (files: File[]) => void; onStartNew: () => void }
 
-export function Header({ busy, hasCase, onLive, onUpload }: Props) {
+export function Header({ busy, hasCase, onLive, onUpload, onStartNew }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-b-4 border-ink py-5">
       <h1 className="text-3xl font-extrabold sm:text-4xl">Exhibit A</h1>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+        {hasCase && (
+          <button type="button" disabled={busy} onClick={onStartNew}
+            className="min-h-11 text-lg underline decoration-2 underline-offset-4 disabled:opacity-50">
+            Start new comparison
+          </button>
+        )}
         <button type="button" disabled={busy} onClick={() => picker.current?.click()}
           className="min-h-11 text-lg underline decoration-2 underline-offset-4 disabled:opacity-50">
           Upload logs

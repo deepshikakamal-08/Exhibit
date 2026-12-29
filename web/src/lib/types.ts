@@ -14,12 +14,12 @@ export interface LogEvent {
 
 export interface Gap {
   id: string; source: Source; kind: "record_number" | "silence" | "orphan";
-  after_event: string | null; before_event: string | null; missing_count: number; note: string;
+  after_event: string | null; before_event: string | null; missing_count: number; note: string; evidence: string[];
 }
 
 export interface Claim {
   id: string; stage: Stage; text: string; status: Status;
-  evidence: string[]; gaps: string[]; attack_ids: string[];
+  evidence: string[]; gaps: string[]; attack_ids: string[]; why: string;
 }
 
 export interface Clock {

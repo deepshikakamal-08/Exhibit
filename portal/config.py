@@ -1,6 +1,6 @@
 """All settings for the fake exam portal. Everything here is fake demo data."""
 import os
-from datetime import timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,8 +20,8 @@ FIREWALL_CLOCK_ERROR_SECONDS = 7 * 60  # the simulated firewall's clock runs 7 m
 
 # Weak on purpose. This is the way in for the demo, not a real secret.
 WEAK_USER = "staff07"
-WEAK_PASSWORD = "ooty2026"
-HINT = "staff07, you forgot again! It is our hill town + this year, all small letters."
+WEAK_PASSWORD = f"ooty{datetime.now(IST).year}"  # follows the hint, whatever the year
+HINT = f"{WEAK_USER}, your password is ooty + this year. Change it soon!"
 
 STAFF = [f"staff{n:02d}" for n in range(1, 9)]  # only staff07 can log in, the rest appear in seed logs
 SUBJECTS = ["Maths", "Physics", "Chemistry", "English"]

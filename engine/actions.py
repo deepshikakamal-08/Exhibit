@@ -69,6 +69,21 @@ def join(events, network_clock_ok):
     return sorted(actions, key=lambda a: a.when)
 
 
+def _written_order(action, actions):
+    """Several actions can share one connection within a second or two, so times cannot say which firewall line
+    belongs to which action. Each log is written in order, so give the lines out in that order."""
+    line = action.lines["network"]
+    same = [a for a in actions if apart(a.when, action.when) <= c.SAME_ACTION_S and "network" in a.lines
+            and (a.lines["network"].src_ip, a.lines["network"].port) == (line.src_ip, line.port)]
+    for source in ("process", "file"):
+        if all(source in a.lines for a in same):
+            same.sort(key=lambda a: a.lines[source].line)
+            network = sorted((a.lines["network"] for a in same), key=lambda e: e.line)
+            for a, e in zip(same, network):
+                a.lines["network"] = e
+            return
+
+
 def _join_network(actions, network):
     by_client, no_auth = defaultdict(list), defaultdict(list)
     for a in actions:
@@ -98,5 +113,6 @@ def _join_network(actions, network):
             action = min(candidates, key=lambda a: apart(a.when, e.when))
             action.lines["network"] = e
             action.ip, action.ip_by_time_only = e.src_ip, True
+            _written_order(action, actions)
         else:
             actions.append(Action(None, None, e.when, {"network": e}, e.src_ip))

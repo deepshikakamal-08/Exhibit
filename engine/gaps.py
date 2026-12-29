@@ -3,9 +3,16 @@ from bisect import bisect_left, bisect_right
 from collections import defaultdict
 
 from . import config as c
-from .models import Gap
+from .models import LOG_NAMES, Gap, clock_time, in_words
 
 CAUSE = "The missing data was deleted or never logged. The logs alone cannot tell which."
+
+
+def describe(a):
+    """The action in plain words."""
+    what = {"login": f"a login attempt as {a.user}", "view": f"{a.user} opening the marks page",
+            "edit": f"{a.user} changing a mark", "download": f"{a.user} downloading the marks"}
+    return f"{what.get(a.kind, f'a connection from {a.ip}')} at {clock_time(a.when)}"
 
 
 def number_gaps(events, bad_lines):
@@ -50,7 +57,7 @@ def missing_lines(events, actions, sources, network_clock_ok):
         if source not in seen_sources:
             state = "is empty or unreadable" if source in sources else "was not supplied"
             yield Gap("", source, "orphan", None, None, len(missed),
-                      f"The whole {source} log {state}. {len(missed)} actions seen in other logs "
+                      f"The whole {LOG_NAMES[source]} {state}. {len(missed)} actions seen in other logs "
                       f"cannot be checked against it. {CAUSE}"), missed
             continue
         rows = [e for e in events if e.source == source]
@@ -66,16 +73,16 @@ def missing_lines(events, actions, sources, network_clock_ok):
             if len(group) >= c.SILENCE_ACTIONS and (end - start).total_seconds() > c.SILENCE_S:
                 minutes = round((end - start).total_seconds() / 60)
                 yield Gap("", source, "silence", *ids, len(group),
-                          f"The {source} log is silent for {minutes} minutes while other logs show "
-                          f"{len(group)} actions. {CAUSE}"), group
+                          f"The {LOG_NAMES[source]} is silent for {minutes} minutes while other logs show "
+                          f"{len(group)} actions. {CAUSE}", [e.id for a in group for e in a.lines.values()]), group
                 continue
             for a in group:
-                others = ", ".join(e.id for e in a.lines.values())
-                note = f"No matching {source} line for the action in {others}. {CAUSE}"
+                others = in_words([LOG_NAMES[s] for s in a.lines])
+                note = f"The {others} recorded {describe(a)}. The {LOG_NAMES[source]} has no line for it. {CAUSE}"
                 if source in ("process", "network") and after and before:
                     skips = before.record_no - after.record_no != 1
                     note += " The numbers also skip here." if skips else " The numbers do not skip here."
-                yield Gap("", source, "orphan", *ids, 1, note), [a]
+                yield Gap("", source, "orphan", *ids, 1, note, [e.id for e in a.lines.values()]), [a]
 
 
 def find(events, actions, sources, bad_lines, network_clock_ok):

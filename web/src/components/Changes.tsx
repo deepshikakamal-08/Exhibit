@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compareRuns } from "../lib/compare.ts";
+import { compareRuns, type EarlierRun } from "../lib/compare.ts";
 import { ist, STATUS_LABEL } from "../lib/format.ts";
 import type { Case } from "../lib/types.ts";
 import { Section, TextButton } from "./Section.tsx";
@@ -7,7 +7,7 @@ import { StatusLabel } from "./StatusLabel.tsx";
 
 const SHOWN = 3;
 
-export function Changes({ before, after }: { before: Case; after: Case }) {
+export function Changes({ before, after }: { before: EarlierRun; after: Case }) {
   const [all, setAll] = useState(false);
   const changes = compareRuns(before, after);
   return (

@@ -31,7 +31,7 @@ Open http://127.0.0.1:8001. If the engine was already running before the build, 
 1. `venv\Scripts\python.exe -m portal.reset`, then start the portal and the engine in two terminals
 2. Attack the portal from a phone, then press "Investigate live logs"
 3. Delete your login lines in Notepad (`data\live\auth.log`), save, and investigate again
-4. "Changed since last run" shows what can no longer be proven. Reloading the page forgets earlier runs
+4. "Changed since last run" shows what can no longer be proven. It survives a page reload. Press "Start new comparison" before the next judge
 
 ## Engine API
 | Request | What it does |

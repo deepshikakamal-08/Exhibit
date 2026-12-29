@@ -119,7 +119,46 @@ def test_edit(data, new):
     assert status == 200 and b"STU012 Maths is now 99" in body
     rows = list(csv.DictReader((data / "marks.csv").open(encoding="utf-8")))
     assert next(r for r in rows if r["id"] == "STU012")["Maths"] == "99"
-    assert new()["file_audit.csv"][-1].endswith("staff07,modify,data/marks.csv#STU012.Maths")
+    edit, view = new()["file_audit.csv"][-2:]  # after saving, the phone goes back to the marks page
+    assert edit.endswith("staff07,modify,data/marks.csv#STU012.Maths") and view.endswith("staff07,read,data/marks.csv")
+
+
+def test_every_refresh_is_logged_in_all_four_logs(data, new):
+    b = Browser()
+    b.login()
+    b.go("/edit", student="STU012", subject="Maths", mark="50")
+    start = {n: len(v) for n, v in new().items()}
+    for _ in range(3):  # quick refreshes, all within a second or two
+        assert b.go("/marks")[0] == 200
+    added = {n: v[start[n]:] for n, v in new().items()}
+    assert [len(v) for v in added.values()] == [3, 3, 3, 3]
+    assert all("Authorized view_marks for staff07" in line for line in added["auth.log"])
+    assert all(line.endswith("staff07,read,data/marks.csv") for line in added["file_audit.csv"])
+    assert all('"portal view_marks"' in line for line in added["process.jsonl"])
+
+
+def test_the_phone_may_not_keep_a_copy_of_the_marks_page(data):
+    b = Browser()
+    b.login()
+    with b.open_url(URL + "/marks") as r:
+        assert r.headers["Cache-Control"] == "no-store"
+
+
+def test_login_page_on_a_phone(data):
+    assert config.HINT == "staff07, your password is ooty + this year. Change it soon!"
+    assert config.WEAK_PASSWORD == f"ooty{datetime.now(config.IST).year}"
+    page = Browser().go("/")[2].decode()
+    assert config.HINT in page and "Show password" in page
+    assert page.count('autocapitalize="none"') == page.count('autocorrect="off"') == 2
+    # The user name stays after a mistake, as harmless text
+    again = Browser().login("wrong", '"><script>x</script>')[2].decode()
+    assert 'value="&#34;&gt;&lt;script&gt;x&lt;/script&gt;"' in again and "<script>x" not in again
+
+
+def test_account_is_never_locked(data):
+    b = Browser()
+    assert all(b.login("wrong")[0] == 401 for _ in range(15))
+    assert b.login()[1].endswith("/marks")
 
 
 @pytest.mark.parametrize("mark", ["101", "-1", "abc", "", "\u0665"])

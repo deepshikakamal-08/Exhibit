@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { HOW_NOTICED, plural, SOURCE_LABEL } from "../lib/format.ts";
 import type { Case, Gap, LogEvent } from "../lib/types.ts";
-import type { Selection } from "./Evidence.tsx";
+import { splitGaps } from "../lib/gaps.ts";
+import { EvidenceLinks, type Selection } from "./Evidence.tsx";
 import { Section, TextButton } from "./Section.tsx";
 
 interface Props { current: Case; events: Map<string, LogEvent>; onOpen: (s: Selection) => void }
@@ -18,11 +19,9 @@ function byPlace(gaps: Gap[]): Gap[][] {
 
 export function Gaps({ current, events, onOpen }: Props) {
   const [all, setAll] = useState(false);
-  // Gaps tied to suspicious activity come first
-  const linked = new Set(current.claims.filter((c) => c.evidence.length || c.attack_ids.length || c.stage === "impact")
-    .flatMap((c) => c.gaps));
-  const near = byPlace(current.gaps.filter((g) => linked.has(g.id)));
-  const other = byPlace(current.gaps.filter((g) => !linked.has(g.id)));
+  const { linked, other: rest } = splitGaps(current);
+  const near = byPlace(linked);
+  const other = byPlace(rest);
 
   const list = (places: Gap[][]) => (
     <ul className="grid items-start gap-4 lg:grid-cols-2">
@@ -33,17 +32,17 @@ export function Gaps({ current, events, onOpen }: Props) {
     <Section title="Missing records" intro="Each missing line was deleted or never logged. The logs alone cannot tell which.">
       {current.gaps.length === 0 && <p className="text-lg">No missing records were noticed. Some deletions leave no trace.</p>}
       {near.length === 0 && other.length > 0 && (
-        <p className="text-lg">None noticed around the suspicious activity. Some deletions leave no trace.</p>
+        <p className="text-lg">None are linked to a finding or a suspicious event. Some deletions leave no trace.</p>
       )}
       {near.length > 0 && (
         <>
-          <h3 className="mb-3 text-xl font-bold text-red">Around the suspicious activity</h3>
+          <h3 className="mb-3 text-xl font-bold text-red">Linked to a finding or a suspicious event</h3>
           {list(near)}
         </>
       )}
       {other.length > 0 && (
         <>
-          <TextButton onClick={() => setAll(!all)}>{all ? "Hide" : "Show"} {plural(other.length, "gap")} from other times</TextButton>
+          <TextButton onClick={() => setAll(!all)}>{all ? "Hide" : "Show"} {plural(other.length, "other gap")}</TextButton>
           {all && <div className="mt-4">{list(other)}</div>}
         </>
       )}
@@ -73,10 +72,17 @@ function Place({ gaps, events, onOpen }: { gaps: Gap[]; events: Map<string, LogE
       <ul className="list-disc pl-5">
         {[...new Set(gaps.map((g) => HOW_NOTICED[g.kind]))].map((how) => <li key={how}>{how}</li>)}
       </ul>
-      <details className="mt-2">
-        <summary className="min-h-11 cursor-pointer py-2 underline underline-offset-4">Details</summary>
-        <ul className="space-y-2 text-soft">
-          {gaps.map((g) => <li key={g.id} className="[overflow-wrap:anywhere]">{g.note}</li>)}
+      <details className="mt-2" open={gaps.length <= 2}>
+        <summary className="min-h-11 cursor-pointer py-2 underline underline-offset-4">
+          What is missing
+        </summary>
+        <ul className="space-y-3">
+          {gaps.map((g) => (
+            <li key={g.id} className="[overflow-wrap:anywhere]">
+              {g.note}
+              <EvidenceLinks gap={g} events={events} onOpen={onOpen} />
+            </li>
+          ))}
         </ul>
       </details>
       {neighbours.length > 0 && (

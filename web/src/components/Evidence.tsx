@@ -1,14 +1,17 @@
 import type { Ref } from "react";
 import { HOW_NOTICED, ist, SOURCE_LABEL } from "../lib/format.ts";
-import type { Case, LogEvent, Status } from "../lib/types.ts";
+import type { Case, Gap, LogEvent, Status } from "../lib/types.ts";
 import { Section } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
 
-export interface Selection { title: string; status?: Status; events: string[]; gaps: string[] }
+export interface Selection { title: string; status?: Status; why?: string; events: string[]; gaps: string[] }
 
-interface Props { selection: Selection | null; events: Map<string, LogEvent>; current: Case; ref: Ref<HTMLElement> }
+interface Props {
+  selection: Selection | null; events: Map<string, LogEvent>; current: Case; ref: Ref<HTMLElement>;
+  onOpen: (s: Selection) => void;
+}
 
-export function Evidence({ selection, events, current, ref }: Props) {
+export function Evidence({ selection, events, current, ref, onOpen }: Props) {
   if (!selection) return null;
   const lines = selection.events.map((id) => events.get(id)).filter((e) => e !== undefined);
   const gaps = current.gaps.filter((g) => selection.gaps.includes(g.id));
@@ -19,6 +22,7 @@ export function Evidence({ selection, events, current, ref }: Props) {
           <p className="min-w-0 flex-1 basis-80 text-xl font-bold [overflow-wrap:anywhere]">{selection.title}</p>
           {selection.status && <StatusLabel status={selection.status} />}
         </div>
+        {selection.why && <p className="border-b border-rule p-5 text-lg">{selection.why}</p>}
         {lines.length === 0 && (
           <p className="p-5 text-lg">No log line supports this. That is why it is not proven.</p>
         )}
@@ -29,7 +33,8 @@ export function Evidence({ selection, events, current, ref }: Props) {
             <ul className="mt-3 space-y-4">
               {gaps.map((g) => (
                 <li key={g.id} className="text-lg [overflow-wrap:anywhere]">
-                  <span className="font-bold">{SOURCE_LABEL[g.source]}. {HOW_NOTICED[g.kind]}.</span> {g.note}
+                  <span className="font-bold">{HOW_NOTICED[g.kind]}.</span> {g.note}
+                  <EvidenceLinks gap={g} events={events} onOpen={onOpen} />
                 </li>
               ))}
             </ul>
@@ -37,6 +42,26 @@ export function Evidence({ selection, events, current, ref }: Props) {
         )}
       </div>
     </Section>
+  );
+}
+
+/** The line ids behind a gap. Each opens the raw line. */
+export function EvidenceLinks({ gap, events, onOpen }: { gap: Gap; events: Map<string, LogEvent>; onOpen: Props["onOpen"] }) {
+  const ids = gap.evidence.length ? gap.evidence : [gap.after_event, gap.before_event].filter((id) => id !== null);
+  const known = ids.filter((id) => events.has(id));
+  if (!known.length) return null;
+  const shown = known.slice(0, 12);
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-x-4">
+      <span className="text-base text-soft">{gap.evidence.length ? "Recorded in" : "Lines on either side"}</span>
+      {shown.map((id) => (
+        <button key={id} type="button" className="min-h-11 font-mono text-base underline underline-offset-4"
+          onClick={() => onOpen({ title: `${events.get(id)!.file}, line ${events.get(id)!.line}`, events: [id], gaps: [] })}>
+          {id}
+        </button>
+      ))}
+      {known.length > shown.length && <span className="text-base text-soft">and {known.length - shown.length} more</span>}
+    </span>
   );
 }
 

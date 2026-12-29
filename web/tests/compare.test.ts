@@ -2,17 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { claimKey, compareRuns, headline } from "../src/lib/compare.ts";
 import { clockSentence } from "../src/lib/format.ts";
-import type { Case, Claim, Clock, Status } from "../src/lib/types.ts";
+import { splitGaps } from "../src/lib/gaps.ts";
+import { clear, load, save } from "../src/lib/session.ts";
+import type { Case, Claim, Clock, Gap, Status } from "../src/lib/types.ts";
 
 const claim = (text: string, status: Status, attack_ids: string[] = []): Claim =>
-  ({ id: text, stage: "entry", text, status, evidence: [], gaps: [], attack_ids });
+  ({ id: text, stage: "entry", text, status, evidence: [], gaps: [], attack_ids, why: "" });
 const run = (...claims: Claim[]) => ({ claims }) as unknown as Case;
 
-const LOGIN = "staff07 was logged in from 10.0.0.9 at 30 Dec 2026 13:00:00 IST.";
+const LOGIN = "staff07 logged in at 30 Dec 2026 13:00:00 IST.";
 
-test("a weaker status is reported even when the engine adds the time-only remark", () => {
+test("a weaker status is reported", () => {
   const changes = compareRuns(run(claim(LOGIN, "corroborated")),
-    run(claim(`${LOGIN} The address was matched by time only.`, "single_source")));
+    run(claim(LOGIN, "single_source")));
   assert.deepEqual(changes.map((c) => [c.from, c.to, c.gone]), [["corroborated", "single_source", false]]);
 });
 
@@ -32,6 +34,41 @@ test("the entry card leads with the login, or with what is not proven", () => {
   const guess = claim("1 failed login from x for: y.", "corroborated", ["T1110.001"]);
   assert.equal(headline([guess, claim(LOGIN, "corroborated", ["T1078"])], "entry")?.text, LOGIN);
   assert.equal(headline([guess, claim("How is not shown.", "not_proven")], "entry")?.text, "How is not shown.");
+});
+
+test("a merged claim is still the same claim when its times change", () => {
+  const act = (text: string) => claimKey({ ...claim(text, "corroborated"), stage: "action" });
+  assert.equal(act("staff07 made a zip of all marks at 29 Dec 2026 15:52:12 IST."),
+    act("staff07 made a zip of all marks 2 times at 15:52:12 and 15:52:19 IST on 29 Dec 2026."));
+  assert.equal(act("staff07 changed a mark at 29 Dec 2026 15:52:12 IST."),
+    act("staff07 changed marks 2 times, at 15:52:12 and 15:52:19 IST on 29 Dec 2026."));
+  assert.notEqual(act("The changed mark was STU012 Maths, at 29 Dec 2026 15:52:12 IST."),
+    act("The changed mark was STU027 Physics, at 29 Dec 2026 15:52:12 IST."));
+  // Two logins at different times are two different logins
+  assert.notEqual(claimKey(claim(LOGIN, "corroborated")), claimKey(claim(LOGIN.replace("13:00", "13:05"), "corroborated")));
+});
+
+test("gaps linked to a claim or a suspicious event come first, the rest are kept apart", () => {
+  const gap = (id: string, evidence: string[]) => ({ id, evidence }) as unknown as Gap;
+  const { linked, other } = splitGaps({
+    suspicious_score: 40, events: [{ id: "auth-1", score: 50 }, { id: "auth-2", score: 5 }],
+    claims: [{ ...claim("x", "not_proven"), gaps: ["g1"] }],
+    gaps: [gap("g3", ["auth-2"]), gap("g1", []), gap("g2", ["auth-1"])],
+  } as unknown as Case);
+  assert.deepEqual([linked.map((g) => g.id), other.map((g) => g.id)], [["g1", "g2"], ["g3"]]);
+});
+
+test("the comparison is remembered without the events, and can be cleared", () => {
+  const data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v),
+    removeItem: (k: string) => void data.delete(k) };
+  const previous = { created_utc: "t", claims: [claim(LOGIN, "corroborated")], events: ["big"] } as unknown as Case;
+  save(store, { currentId: "abc", previous });
+  assert.deepEqual(load(store), { currentId: "abc", previous: { created_utc: "t", claims: previous.claims } });
+  clear(store);
+  assert.equal(load(store), null);
+  store.setItem("exhibit-a", "{broken");
+  assert.equal(load(store), null);
 });
 
 test("the clock sentence uses the measured values", () => {

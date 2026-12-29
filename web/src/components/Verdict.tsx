@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { claimKey, headline } from "../lib/compare.ts";
+import { claimKey, type EarlierRun, headline } from "../lib/compare.ts";
 import { plural, STAGES } from "../lib/format.ts";
 import type { Case, Claim, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
@@ -8,7 +8,7 @@ import { StatusLabel } from "./StatusLabel.tsx";
 
 const SHOWN = 5;
 
-interface Props { current: Case; previous: Case | null; selected: Selection | null; onOpen: (s: Selection) => void }
+interface Props { current: Case; previous: EarlierRun | null; selected: Selection | null; onOpen: (s: Selection) => void }
 
 export function Verdict({ current, previous, selected, onOpen }: Props) {
   const before = new Map(previous?.claims.map((c) => [claimKey(c), c.status]));
@@ -63,12 +63,13 @@ function ClaimButton({ claim, was, large, selected, onOpen }: ClaimProps) {
   const open = selected?.title === claim.text;
   return (
     <button type="button" aria-pressed={open}
-      onClick={() => onOpen({ title: claim.text, status: claim.status, events: claim.evidence, gaps: claim.gaps })}
+      onClick={() => onOpen({ title: claim.text, status: claim.status, why: claim.why, events: claim.evidence, gaps: claim.gaps })}
       className={`block w-full p-5 text-left hover:bg-white ${open ? "bg-white" : ""}`}>
       <span className={`block [overflow-wrap:anywhere] ${large
         ? "text-2xl leading-snug font-bold sm:text-3xl sm:leading-snug" : "text-lg leading-snug"}`}>
         {claim.text}
       </span>
+      {claim.why && <span className="mt-2 block text-base text-soft [overflow-wrap:anywhere]">{claim.why}</span>}
       <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <StatusLabel status={claim.status} was={was} />
         <span className="text-base text-soft underline underline-offset-4">

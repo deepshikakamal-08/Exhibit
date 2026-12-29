@@ -32,13 +32,16 @@ def log(request, response, action, user, file_action, path, pid=None, ppid=None,
     return response
 
 
-def login_page(request, error="", status=200):
-    return templates.TemplateResponse(request, "login.html", {"hint": c.HINT, "error": error}, status_code=status)
+def login_page(request, error="", username="", status=200):
+    return templates.TemplateResponse(request, "login.html", {
+        "hint": c.HINT, "error": error, "username": username}, status_code=status)
 
 
 def marks_page(request, user, message="", status=200):
     return templates.TemplateResponse(request, "marks.html", {
-        "user": user, "rows": marks.read_marks(), "subjects": c.SUBJECTS, "message": message}, status_code=status)
+        "user": user, "rows": marks.read_marks(), "subjects": c.SUBJECTS, "message": message}, status_code=status,
+        # Without this, a phone may show a saved copy on refresh or Back, and that view is never logged
+        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/")
@@ -52,7 +55,7 @@ def login(request: Request, username: str = Form(""), password: str = Form("")):
     if marks.password_ok(user, password):
         request.session["user"] = user
         return log(request, RedirectResponse("/marks", 303), "login_ok", user, "read", "data/users.json")
-    page = login_page(request, "Wrong user name or password", 401)
+    page = login_page(request, "Wrong user name or password", username[:64], 401)
     return log(request, page, "login_failed", user, "read", "data/users.json")
 
 
@@ -61,7 +64,8 @@ def view_marks(request: Request):
     user = request.session.get("user")
     if not user:
         return RedirectResponse("/", 303)
-    return log(request, marks_page(request, user), "view_marks", user, "read", "data/marks.csv")
+    page = marks_page(request, user, request.session.pop("message", ""))
+    return log(request, page, "view_marks", user, "read", "data/marks.csv")
 
 
 @app.post("/edit")
@@ -73,8 +77,9 @@ def edit_mark(request: Request, student: str = Form(""), subject: str = Form("")
     if student not in c.STUDENTS or subject not in c.SUBJECTS or not valid:
         return marks_page(request, user, "Not saved: choose a student, a subject and a mark from 0 to 100", 400)
     marks.set_mark(student, subject, int(mark))
-    page = marks_page(request, user, f"Saved: {student} {subject} is now {int(mark)}")
-    return log(request, page, "edit_mark", user, "modify", f"data/marks.csv#{student}.{subject}")
+    request.session["message"] = f"Saved: {student} {subject} is now {int(mark)}"
+    # Go back to the marks page, so a refresh there is logged as a view and does not send the edit again
+    return log(request, RedirectResponse("/marks", 303), "edit_mark", user, "modify", f"data/marks.csv#{student}.{subject}")
 
 
 @app.get("/download")

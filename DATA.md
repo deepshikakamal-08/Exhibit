@@ -26,10 +26,13 @@ Reset between demos, not while someone is clicking.
   attacker involved. In `process.jsonl` and `firewall.log` the lost line sometimes uses up its number and
   sometimes does not. They are listed in `data/truth/`.
 - `staff07` has a weak password on purpose, with a hint on the login page. It is in `portal/config.py`.
+  It is "ooty" + the current year, so it always matches the hint. The account is never locked.
   It is a demo value, not a secret. Other staff names appear in the logs but cannot log in.
 
 ## The four logs in `data/live/`
 Every logged action (login, failed login, view, edit, download) writes one line to each.
+Every refresh of the marks page is a new view. After saving a mark the portal opens the marks page again, so an
+edit is followed by a view. Seeded edits do not have this extra view.
 
 | File | Time | Fields | Number |
 |---|---|---|---|

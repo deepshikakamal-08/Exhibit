@@ -1,18 +1,25 @@
 // Display only. Compares two finished results in the browser. The engine never sees an earlier run.
 import type { Case, Claim, Stage, Status } from "./types.ts";
 
+/** All that is kept of an earlier run. */
+export type EarlierRun = Pick<Case, "created_utc" | "claims">;
+
 export interface Change { stage: Stage; text: string; from: Status | null; to: Status; gone: boolean }
 
-/** The same claim can be worded slightly differently between runs: counts, sizes and the time-only remark change. */
+/** The same claim can be worded slightly differently between runs: counts, times and sizes change as lines come and go. */
 export function claimKey(c: Claim): string {
-  return `${c.stage}|${c.text
-    .replace(" The address was matched by time only.", "")
-    .replace(/ \([^()]*\)\.$/, ".")
+  let text = c.text;
+  if (c.stage !== "entry") {
+    // Merged claims list every time, for example "2 times at 15:52:12 and 15:52:19 IST on 29 Dec 2026"
+    text = text.replace(/(,? \d+ times?)?,? at \d\d.*$/, "").replace("changed a mark", "changed marks");
+  }
+  return `${c.stage}|${text
     .replace(/\b\d+ (failed login|time|evidence gap)s?\b/g, "# $1")
-    .replace(/(# failed login from \S+) for: .*$/, "$1")}`;
+    .replace(/(# failed login from \S+) for: .*$/, "$1")
+    .replace(/^# failed login using .* came from the same address/, "# failed login and a later login came from the same address")}`;
 }
 
-export function compareRuns(before: Case, after: Case): Change[] {
+export function compareRuns(before: EarlierRun, after: EarlierRun): Change[] {
   const old = new Map(before.claims.map((c) => [claimKey(c), c]));
   const now = new Map(after.claims.map((c) => [claimKey(c), c]));
   const changes: Change[] = [];
@@ -44,5 +51,5 @@ export function headline(claims: Claim[], stage: Stage): Claim | undefined {
     const match = own.find((c) => c.attack_ids.includes(id));
     if (match) return match;
   }
-  return own.find((c) => c.status === "not_proven") ?? own[0];
+  return (stage === "entry" ? own.find((c) => c.status === "not_proven") : undefined) ?? own[0];
 }
