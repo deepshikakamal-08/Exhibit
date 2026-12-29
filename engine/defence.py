@@ -10,6 +10,7 @@ from collections import Counter
 from difflib import SequenceMatcher
 
 from . import config as c
+from . import ml
 from .models import LOG_NAMES, in_words
 from .scoring import RARE_HOUR
 
@@ -31,6 +32,23 @@ def challenge(claims, subjects, actions, gaps, touched, lost):
             listed = {e["name"] for e in found}
             result.append({"claim": claim_id, "explanations": found, "not_relevant": [n for n in NAMES if n not in listed]})
     return result
+
+
+def challenge_note(note_id, session):
+    """The innocent side of a note by ML. session: from ml.py. The same rules as for a finding, and it changes nothing either."""
+    who, group, high = session.user, session.actions, session.high
+    edits, downloads = ([a for a in group if a.kind == kind] for kind in ("edit", "download"))
+    same, days = session.other_days
+    settle = f"Ask {who} and the exam office whether this was expected."
+    if same or not days:
+        why = f"{who} did about the same on {same:,} of {_count(days, 'other day')}, so it can be part of the job." if days else "There is no other day to compare with."
+        usual = _say("Normal work", "fits", why, settle=settle)
+    else:
+        usual = _say("Normal work", "weakened", f"{who} did not do as much on any of {_count(days, 'other day')}.", edits + downloads or group, settle)
+    found = [usual, *_innocent_side(who, edits if ml.CHANGES in high else [], downloads if ml.DOWNLOADS in high else [], group if ml.AWAY in high else [])]
+    found.sort(key=lambda e: STATES.index(e["state"]))
+    listed = {e["name"] for e in found}
+    return {"claim": note_id, "explanations": found, "not_relevant": [n for n in NAMES if n not in listed]}
 
 
 class _Logs:
@@ -247,10 +265,13 @@ def _logging_failure(logs, claim, group):
 
 def _unusual_work(group):
     """The innocent side of too many actions in a short time, and of work at an odd hour."""
-    who = _users(group)
     much = [a for a in group if any(o.kind == "amount" for o in a.outliers)]
     edits, downloads = ([a for a in much if a.kind == kind] for kind in ("edit", "download"))
     late = [a for a in group if any(o.kind == "hour" for o in a.outliers)]
+    return _innocent_side(_users(group), edits, downloads, late)
+
+
+def _innocent_side(who, edits, downloads, late):
     if edits:
         settle = f"Ask the exam office whether {who} had marks to enter then, and compare them with the paper mark lists."
         named = [a for a in edits if "file" in a.lines]

@@ -43,14 +43,20 @@ def items(case):
     leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] != instructions.TOPIC], stage) for stage in LEAD]
     hidden = [x for x in claims if x["topic"] == instructions.TOPIC]
     unusual = [x for x in main if x["topic"] == "unusual"][:MOST_UNUSUAL]
+    if case["ml"]["state"] == "agree":
+        add("summary", case["ml"]["text"])
     for x in {x["id"]: x for x in [*lost, *unusual, *leads, *hidden] if x}.values():
         add_claim("summary", x)
     open_claims = [x for x in claims if x["status"] == "not_proven"]
     if len(open_claims) < len(claims):
         add("summary", f"{len(open_claims):,} of {count(len(claims), 'finding')} {'is' if len(open_claims) == 1 else 'are'} not proven.")
+    if notes := case["ml"]["notes"]:
+        add("summary", f"Worth a look: {count(len(notes), 'note')} from ML about work that no rule flags. This does not change the assessment.")
     for x in claims:
         if x["status"] != "not_proven":
             add_claim("findings", x)
+    for x in notes:  # no proof label, because a note is not a finding
+        add("worth_a_look", x["text"], claims=[x["id"]], evidence=x["evidence"])
     for x in open_claims:
         add_claim("not_proven", x)
     same = {}  # findings about one login often share an explanation, so it is said once
@@ -103,6 +109,8 @@ def limitations(case):
     unread = Counter({f["name"]: len(f["bad_lines"]) for f in case["files"] if f["bad_lines"]})
     if unread:
         found.append(f"{count(unread.total(), 'line')} could not be read, in {in_words(list(unread))}.")
+    if case["ml"]["state"] in ("off", "only_rules"):
+        found.append(case["ml"]["text"])
     found += [f"{f['name']}: {f['note']}" for f in case["files"] if f.get("note")]
     return found + [
         "Logs show accounts and addresses, not people.",
@@ -110,5 +118,6 @@ def limitations(case):
         "An action removed from every log, with nothing after it, leaves no trace.",
         "No log records the value of a mark before or after a change.",
         "The hashes show that the files did not change after Exhibit A received them. They cannot show whether a log was changed earlier.",
+        "ML compares work sessions with those of other accounts in the same logs. It can flag normal work and miss misuse, and never decides the assessment.",
         "The assessment and the innocent explanations come from fixed rules with limits chosen by the team. They are not proof.",
     ]

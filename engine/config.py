@@ -67,6 +67,17 @@ COMPARE_STAFF = 3
 SESSION_S = 12 * 3600    # the login shown with unusual work is at most this much earlier
 MANY_LISTED = 6          # with more equal actions than this, a finding gives the first and last time only
 
+# ML side (ml.py). ML_LIMIT is set by tests/ml_limit.py on normal weeks that are used for nothing else
+ML_LIMIT = 0.65          # score from 0 to 1. At or above it, a work session stands out
+ML_SEED = 7              # fixed, so the same logs always give the same answer
+ML_TREES = 100
+ML_SAMPLE = 64           # sessions shown to each tree. Fixed, so scores mean the same in small and large logs
+ML_PAUSE_S = 3600        # a longer pause than this starts a new work session
+ML_GROUPS = 10           # accounts are judged in at most this many groups, each by a forest that never saw them
+ML_LEAST_SESSIONS = 30   # sessions of other accounts needed to learn what is normal
+ML_MOST_SESSIONS = 5000  # more than this would take too long
+ML_OFTEN = 0.95          # "rarely above" means above this share of normal sessions
+
 # Defence Mode: where an innocent explanation becomes less likely
 TYPING_MISTAKES = 5      # more failed logins in a row than this are many for typing mistakes
 SLIP_LIKENESS = 0.8      # two user names at least this alike (0 to 1) can be a typing mistake

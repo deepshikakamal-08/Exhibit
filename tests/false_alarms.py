@@ -22,7 +22,8 @@ from weeks import week as busy_week  # noqa: E402
 from portal import config as portal_config  # noqa: E402
 from portal import seed  # noqa: E402
 
-WEEKS = int(sys.argv[1]) if len(sys.argv) > 1 else 20
+WEEKS = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 20
+WORKERS = max(1, min(6, (os.cpu_count() or 2) // 2))  # half of the computer stays free
 END = datetime.fromisoformat("2026-12-29T18:00:00+05:30")
 
 
@@ -115,7 +116,7 @@ TABLES = [
 if __name__ == "__main__":
     jobs = [(*row, n) for _, rows in TABLES for row in rows for n in range(WEEKS)]
     counts = {}
-    with ProcessPoolExecutor(max(1, min(6, (os.cpu_count() or 2) // 2))) as pool:  # half of the computer stays free
+    with ProcessPoolExecutor(WORKERS) as pool:
         for row, said in pool.map(one_verdict, jobs, chunksize=4):
             counts.setdefault(row, Counter())[said] += 1
     for title, rows in TABLES:

@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import asdict
 from datetime import datetime, timezone
 
-from . import actions, assess, claims, clocks, defence, gaps, instructions, scoring
+from . import actions, assess, claims, clocks, coordinator, defence, gaps, instructions, ml, scoring
 from . import config as c
 from .models import iso
 from .parsers import auth, detect, parse_file
@@ -75,6 +75,11 @@ def steps(files, now=None):
     unread = [(r["name"], b["line"], b["raw"]) for r in reports.values() for b in r["bad_lines"]]
     ai_text = instructions.find(events, unread, conclusions, found_gaps)
     yield "claims", len(conclusions)
+    assessment = assess.assess(joined, waves, lost, ai_text, compared)
+    challenges = defence.challenge(conclusions, subjects, joined, found_gaps, touched, lost)
+    # ML comes after everything the rules decide, and only adds to it
+    second = coordinator.combine(joined, assessment["verdict"], ml.find(joined))
+    challenges += [defence.challenge_note(n["id"], s) for n, s in zip(second["notes"], second.pop("sessions"))]
     gap_ids = {}
     for gap_id, group in touched.items():
         for a in group:
@@ -86,9 +91,10 @@ def steps(files, now=None):
             "clocks": clock_report,
             "events": [e.report() for e in events],
             "gaps": [asdict(g) for g in found_gaps],
-            "assessment": assess.assess(joined, waves, lost, ai_text, compared),
+            "assessment": assessment,
+            "ml": second,
             "claims": [asdict(x) for x in conclusions],
-            "challenges": defence.challenge(conclusions, subjects, joined, found_gaps, touched, lost),
+            "challenges": challenges,
             # Which lines were joined as one action. Screens may only draw these links
             "actions": [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when),
                          "result": a.login_result, "events": [e.id for e in a.lines.values()], "gaps": gap_ids.get(id(a), []),

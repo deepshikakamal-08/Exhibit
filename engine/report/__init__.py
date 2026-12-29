@@ -73,7 +73,7 @@ def write(case):
         "no_answer": len({x["id"] for x in items[:asked]} - set(texts) - {r["item"] for r in rejected}) if model else 0,
         "reasons": [{"text": check.REASONS[k], "count": n} for k, n in Counter(r["reason"] for r in rejected).most_common()],
         "rejections": [{"text": r["text"], "why": check.REASONS[r["reason"]]} for r in rejected[:c.AI_ITEMS]],
-        "sections": {name: [x for x in lines if x["section"] == name] for name in ("summary", "findings", "explanations", "not_proven")},
+        "sections": {name: [x for x in lines if x["section"] == name] for name in ("summary", "findings", "worth_a_look", "explanations", "not_proven")},
         "timeline": template.timeline(case), "limitations": template.limitations(case),
         "files": [{k: f[k] for k in ("name", "source", "events", "size", "sha256", "hash_ok")} for f in case["files"]],
     }
