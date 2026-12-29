@@ -62,9 +62,9 @@ def spray(people, step=1.0, tries=1, how="failed"):
 @pytest.mark.parametrize("tries", [1, 2])
 def test_one_source_failing_on_many_accounts_is_spraying(how, step, tries):
     r = run(spray(PEOPLE[:c.SPRAY_ACCOUNTS], step, tries, how))
-    x = claim(r, "Password spraying")
-    assert r["assessment"]["verdict"] == "attack"
-    assert x["attack_ids"] == ["T1110.003"] and x["topic"] == "spraying" and not x["review"]
+    x = claim(r, "Possible password spraying")
+    assert r["assessment"]["verdict"] == "review"  # an old saved password on a server looks the same
+    assert not x["attack_ids"] and x["topic"] == "spraying" and x["review"]
     assert f"{c.SPRAY_ACCOUNTS} accounts from {'PC-A' if how == 'checked' else IP[A]}" in x["text"]
     assert claim(r, "Whether any of these passwords worked")["status"] == "not_proven"
 
@@ -135,7 +135,7 @@ def test_two_computers_recording_one_failure_are_one_try():
             log.add(A, "Security", 4625, 10 + n * 10 + again * 4, TargetUserName=user, LogonType=2, IpAddress="-", IpPort="-", ProcessName=r"C:\x.exe", SubStatus=WRONG)
             log.checked(10 + n * 10 + again * 4, user)
     r = run(log)
-    x = claim(r, "Password spraying")
+    x = claim(r, "Possible password spraying")
     assert "12 failed logins on 6 accounts from PC-A" in x["text"] and x["status"] == "corroborated"
     assert not any(y["topic"] == "guessing" for y in r["claims"])
 
@@ -144,7 +144,7 @@ def test_a_login_that_worked_after_the_spray_is_shown():
     log = spray(PEOPLE[:6])
     log.login(20, user="cara", session="0x55")
     x = claim(run(log), "1 login from the same source worked")
-    assert "cara" in x["text"] and x["attack_ids"] == ["T1110.003"]
+    assert "cara" in x["text"] and x["review"]
 
 
 def test_a_large_spray_is_told_once():
@@ -179,8 +179,8 @@ def roast(count, step=0.1, **options):
 def test_weak_tickets_of_several_services_are_kerberoasting(step):
     r = run(roast(c.ROAST_SERVICES, step))
     x = claim(r, f"mira asked for weakly encrypted tickets of {c.ROAST_SERVICES} service accounts")
-    assert r["assessment"]["verdict"] == "attack"
-    assert x["attack_ids"] == ["T1558.003"] and x["topic"] == "tickets" and x["status"] == "single_source"
+    assert r["assessment"]["verdict"] == "review"
+    assert not x["attack_ids"] and x["review"] and x["topic"] == "tickets" and x["status"] == "single_source"
     assert claim(r, "Whether the tickets were used to guess")["status"] == "not_proven"
 
 
@@ -264,11 +264,47 @@ def test_an_admin_at_work():
 
 def test_review_facts_stay_apart_from_an_attack():
     log = shares(HOSTS)
-    for n, user in enumerate(PEOPLE):
-        log.failed(n, user)
+    for n in range(c.ACCOUNT_FAILURES):
+        log.failed(n, "ada")
     r = run(log)
     assert r["assessment"]["verdict"] == "attack"
-    assert claim(r, "mira opened shares")["review"] and not claim(r, "Password spraying")["review"]
+    assert claim(r, "mira opened shares")["review"] and not claim(r, "Password guessing")["review"]
+
+
+@pytest.mark.parametrize("how", ["failed", "checked"])
+@pytest.mark.parametrize("pause", [300, 900])
+def test_an_app_server_with_six_old_saved_passwords(how, pause):
+    """Six people changed their password, and the server keeps trying the old ones for hours. Nobody attacks anything."""
+    log = Lab()
+    for turn in range(12):
+        for n, user in enumerate(PEOPLE[:6]):
+            getattr(log, how)(turn * pause + n, user)
+    r = run(log)
+    assert r["assessment"]["verdict"] == "review"
+    assert "old saved passwords" in r["assessment"]["note"]
+    assert not any(x["attack_ids"] or "attacker" in x["text"].lower() for x in r["claims"])
+
+
+def test_known_false_alarm_an_app_server_that_retries_every_few_seconds():
+    """More than 10 tries on one account in 10 minutes is guessing by the older rule, whoever does it. Written down in docs/PUBLIC_DATA.md."""
+    log = Lab()
+    for turn in range(12):
+        for n, user in enumerate(PEOPLE[:6]):
+            log.failed(turn * 20 + n, user)
+    assert verdict(log) == "attack"
+
+
+def test_a_monitoring_tool():
+    """Checks every service with an old kind of ticket and looks at a share on every computer, every 5 minutes."""
+    log = Lab()
+    for turn in range(6):
+        for n in range(6):
+            log.ticket(turn * 300 + n, f"svc_{n}", user="svc_monitor")
+        for n, host in enumerate(HOSTS):
+            log.share(turn * 300 + 10 + n, host, user="svc_monitor")
+    r = run(log)
+    assert r["assessment"]["verdict"] == "review" and "monitoring" in r["assessment"]["note"]
+    assert topics(log) == {"tickets", "shares"} and not any(x["attack_ids"] for x in r["claims"])
 
 
 def test_the_new_kinds_are_read_and_marked():

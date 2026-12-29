@@ -90,7 +90,7 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
-  Only guessing, spraying and Kerberoasting make it "attack". `windows/patterns.py` holds the last two and share discovery (always "review"). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
+  Only guessing makes it "attack". `windows/patterns.py` holds spraying, Kerberoasting and share discovery (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
 - `instructions.py` finds log text aimed at an AI, by patterns. Clever wording can get past it. The report does not rely on it.

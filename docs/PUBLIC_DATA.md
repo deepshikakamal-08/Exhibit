@@ -99,7 +99,10 @@ Added on 30 December for the three techniques that were missed. The tests were w
 | Kerberoasting, T1558.003 | 4769 | One account asks for tickets of 4 service accounts with encryption 0x17 in 10 minutes | Most services run as a computer account and do not count, nor does krbtgt. An office user may start 2 or 3 old programs at login |
 | Share discovery, T1135 | 5140, 5145 | One account opens shares on 3 computers in 2 minutes | Normal is one file server, sometimes two. SYSVOL, NETLOGON and PRINT$ do not count, because every login opens them |
 
-The first two make the assessment "Likely attack". Shares are only ever "needs review" and get no ATT&CK tag, because a backup looks the same.
+All three are only ever "needs review" and get no ATT&CK tag. Until 30 December the first two said "Likely attack". That was wrong: a server that keeps
+trying six old saved passwords looks like spraying, a monitoring tool looks like Kerberoasting, and a backup looks like share discovery.
+Only password guessing (10 failures on one account, or 30 in total, in 10 minutes) still says "Likely attack" for a Windows file.
+A server that retries an old password every few seconds passes that limit too. This is a known false alarm.
 The IDs were checked on attack.mitre.org on 30 December 2026.
 
 The limits come from this reasoning, but they were chosen **after** we knew what the first final file holds: 7 accounts, 5 services, 3 computers.
@@ -110,7 +113,7 @@ The share limit is exactly met by it. So its result below is not a test.
 |---|---|---|
 | Read as events | 437 | 1,085 |
 | Other kinds, counted only | 11,841 | 24,908 |
-| Assessment | Unusual, needs review (the same 9 findings) | Likely attack, 33 findings |
+| Assessment | Unusual, needs review (the same 9 findings) | Unusual, needs review, 33 findings |
 | New | nothing | Spraying: 7 accounts, corroborated by two computers. Kerberoasting: 5 services. Shares on 3 computers |
 
 All 4 techniques are found in the second file now, but as a development file this shows only that the rules work.

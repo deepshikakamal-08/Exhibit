@@ -79,17 +79,17 @@ def _guessing(add, wave, actions, short):
 def _spraying(add, p, actions, short, logs_of):
     tried = {account(a.user) for a in p.group}
     items = [a.lines for a in p.group]
-    add("entry", f"Password spraying: {len(items):,} failed logins on {len(tried):,} accounts from {p.source} {times(p.group)}.", items,
-        f"More accounts than one person has, with few tries on each. Recorded in {logs_of(items)}.", "spraying", review=False, attack=["T1110.003"])
+    add("entry", f"Possible password spraying: {len(items):,} failed logins on {len(tried):,} accounts from {p.source} {times(p.group)}.", items,
+        f"More accounts than one person has, with few tries on each. A server with old saved passwords looks the same. Recorded in {logs_of(items)}.", "spraying")
     worked = [a for a in actions if a.login_result == "login_ok" and a.source == p.source and account(a.user) in tried
               and 0 <= seconds(p.group[0], a) and seconds(p.group[-1], a) <= c.FAILURE_WINDOW_S]
     if worked:
         names = list(dict.fromkeys(a.user for a in worked))
         shown = in_words(names) if len(names) <= c.MANY_LISTED else f"{len(names):,} accounts"
         add("entry", f"{count(len(worked), 'login')} from the same source worked during or soon after, as {shown}.", [a.lines for a in worked],
-            "Linked by account, source and time only. It could be the real user.", review=False, attack=["T1110.003"])
+            "Linked by account, source and time only. It could be the real user.")
     else:
-        add("entry", "Whether any of these passwords worked. No login from the same source could be linked to them.", proven=False, review=False)
+        add("entry", "Whether any of these passwords worked. No login from the same source could be linked to them.", proven=False)
 
 
 def _names_of(values):
@@ -97,28 +97,28 @@ def _names_of(values):
     return in_words(names) if len(names) <= c.MANY_LISTED else f"{', '.join(names[:c.MANY_LISTED])} and {len(names) - c.MANY_LISTED:,} more"
 
 
-def _came_from(add, p, what, review):
+def _came_from(add, p, what):
     if p.source:
-        add("entry", f"{what} came from {p.source}.", [[*a.lines, *a.network] for a in p.group], "Rated by the line with the fewest logs behind it.", review=review)
+        add("entry", f"{what} came from {p.source}.", [[*a.lines, *a.network] for a in p.group], "Rated by the line with the fewest logs behind it.")
     else:
-        add("entry", f"Which computer {what[0].lower()}{what[1:]} came from. The lines name none, or more than one.", proven=False, review=review)
+        add("entry", f"Which computer {what[0].lower()}{what[1:]} came from. The lines name none, or more than one.", proven=False)
 
 
 def _tickets(add, p, actions, short, logs_of):
     services = _names_of(a.first.object for a in p.group)
     n = len({account(a.first.object) for a in p.group})
     add("action", f"{p.user.partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts {times(p.group)}: {services}.", [a.lines for a in p.group],
-        "This is how Kerberoasting starts: the password of a service can be guessed from such a ticket. Old programs also ask for them.",
-        "tickets", review=False, attack=["T1558.003"])
-    _came_from(add, p, "The ticket requests", False)
-    add("impact", "Whether the tickets were used to guess the passwords of these services. That happens outside these logs.", proven=False, review=False)
+        "This is how Kerberoasting starts: the password of a service can be guessed from such a ticket. Old programs and monitoring tools also ask for them.",
+        "tickets")
+    _came_from(add, p, "The ticket requests")
+    add("impact", "Whether the tickets were used to guess the passwords of these services. That happens outside these logs.", proven=False)
 
 
 def _shares(add, p, actions, short, logs_of):
     hosts = list(dict.fromkeys(short[a.host] for a in p.group))
     add("action", f"{p.user} opened shares on {len(hosts):,} computers {times(p.group)}: {_names_of(hosts)}.", [a.lines for a in p.group],
         "Looking for shared folders looks like this. So do backups and administrators at work.", "shares")
-    _came_from(add, p, "The share connections", True)
+    _came_from(add, p, "The share connections")
     add("impact", "Whether anything was copied from these shares. Opening a share does not show it.", proven=False)
 
 

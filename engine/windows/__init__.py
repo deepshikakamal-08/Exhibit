@@ -131,15 +131,15 @@ def number_gaps(name, lines, zones, fixes, events, short):
 # ---------- assessment and what the screens need ----------
 
 def assess(stories, waves, patterns, events, report, ai_text, short):
-    """The same verdicts as for the exam portal. Only password guessing, password spraying and Kerberoasting make it "attack"."""
+    """The same verdicts as for the exam portal. Only password guessing makes it "attack"."""
     reasons = []
     for wave in waves:
         users = {a.user for a in wave}
         reasons.append(f"{len(wave):,} failed logins against {count(len(users), 'account')} came close together.")
     for p in patterns:
         n = len({counted(a, p.kind) for a in p.group})
-        reasons.append({"spraying": f"Password spraying: {p.source} failed on {n:,} accounts, with few tries on each.",
-                        "tickets": f"Kerberoasting: {(p.user or '').partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts.",
+        reasons.append({"spraying": f"Possible password spraying: {p.source} failed on {n:,} accounts, with few tries on each.",
+                        "tickets": f"Possible Kerberoasting: {(p.user or '').partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts.",
                         "shares": f"{p.user} opened shares on {n:,} computers."}[p.kind])
     kinds = {p.kind for p in patterns}
     for s in stories:
@@ -150,12 +150,13 @@ def assess(stories, waves, patterns, events, report, ai_text, short):
         if s.accounts:
             reasons.append(f"{count(len(s.accounts), 'new account')} {'was' if len(s.accounts) == 1 else 'were'} created {where} by {s.user or 'an unknown account'}.")
     logins = [e for e in events if e.action == "login_ok"]
-    if waves or kinds & {"spraying", "tickets"}:
+    if waves:
         verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program or an old system can look the same."
     elif stories or patterns:
         verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
-        if "shares" in kinds:
-            note = "It may be a backup or an administrator at work. A person should check."
+        innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work"}
+        if kinds:
+            note = f"It may be {' or '.join(innocent[k] for k in innocent if k in kinds)}. A person should check."
         if not any(e.action == "login_failed" for e in events):
             reasons.append("There is no failed login in this file, so no sign of password guessing.")
     elif not logins:

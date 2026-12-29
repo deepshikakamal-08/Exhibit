@@ -2,7 +2,8 @@
 
   spraying  one source fails on many accounts, with few tries on each (ATT&CK T1110.003)
   tickets   one account asks for weakly encrypted tickets of several service accounts (T1558.003, Kerberoasting)
-  shares    one account opens shares on several computers (T1135). Backups and administrators do this too, so it is only for review
+  shares    one account opens shares on several computers (T1135)
+Backups, monitoring tools and servers with old saved passwords do the same, so all three are only for review.
 The IDs were checked on attack.mitre.org on 30 December 2026.
 """
 from collections import Counter, defaultdict, deque

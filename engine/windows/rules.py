@@ -37,8 +37,8 @@ def _sessions(login):
 def find(actions, network):
     """Marks actions and returns (stories, waves of password guessing, patterns)."""
     found = patterns.find(actions, network)
-    how = {"spraying": ("guessing", c.POINTS_SPRAYING, "One source failed on many accounts, with few tries on each"),
-           "tickets": ("attack", c.POINTS_TICKETS, "One account asked for weakly encrypted tickets of several services"),
+    how = {"spraying": ("review", c.POINTS_SPRAYING, "One source failed on many accounts, with few tries on each"),
+           "tickets": ("review", c.POINTS_TICKETS, "One account asked for weakly encrypted tickets of several services"),
            "shares": ("review", c.POINTS_SHARES, "One account opened shares on several computers")}
     for p in found:
         for a in p.group:
