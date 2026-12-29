@@ -109,6 +109,7 @@ On the free tier Google may use requests to improve its products, which is one m
 | `GET /cases/{id}?short=true` | only the findings and the lines they need, as the screen uses it |
 | `GET /cases/{id}/events?search=&flagged=&page=` | 200 lines, searched |
 | `POST /cases/{id}/lines` | some lines by their id |
+| `GET /cases/{id}/missing?before=` | lines of an earlier run that are gone, for the screen only |
 | `GET /cases` | the saved cases, newest first |
 
 [docs/sample_case.json](docs/sample_case.json) is one real answer from the scripted attack.

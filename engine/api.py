@@ -90,6 +90,12 @@ def events(case_id: str, search: str = "", flagged: bool = False, page: Annotate
     return found(cases.page(case_id, search, flagged, page))
 
 
+@app.get("/cases/{case_id}/missing")
+def missing_lines(case_id: str, before: str):
+    """Lines of the previous run that are gone, for the screen. It is asked after the analysis, which never uses an earlier run."""
+    return found(cases.gone_since(before, case_id))
+
+
 @app.post("/cases/{case_id}/lines")
 def some_lines(case_id: str, ids: Annotated[list[str], Body(max_length=1000)]):
     """Lines by their id, for evidence that is not on the screen yet."""

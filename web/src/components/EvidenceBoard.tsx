@@ -1,7 +1,7 @@
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Dot, type Mark, newlyMissing, type Ring, type Thread } from "../lib/board.ts";
+import { axisTicks, type Board, buildBoard, COLUMN, CUT, LANES, MAX_COLUMNS, type Dot, type Mark, outsideWindow, type Ring, type Thread } from "../lib/board.ts";
 import { clockLine, clockSentence, ist, istClock, istDay, plural, SOURCE_LABEL } from "../lib/format.ts";
-import type { Case, Source } from "../lib/types.ts";
+import type { Case, Missing, Source } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section } from "./Section.tsx";
 
@@ -12,12 +12,12 @@ const WINDOW = { attack: "Attack window", review: "Unusual activity", nothing: "
 const HEIGHT = TOP + 3 * LANE + 72;
 
 interface Props {
-  current: Case; before: Case | null; exhibits: Map<string, number>; selection: Selection | null;
+  current: Case; missing: Missing | null; exhibits: Map<string, number>; selection: Selection | null;
   onOpen: (s: Selection) => void;
 }
 
-export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: Props) {
-  const [whole, setWhole] = useState(false);
+export function EvidenceBoard({ current, missing, exhibits, selection, onOpen }: Props) {
+  const [whole, setWhole] = useState(() => !!missing && outsideWindow(current, missing));
   const [showClock, setShowClock] = useState(false);
   const [touched, setTouched] = useState(false); // after a view change, what is missing is old news: do not animate it again
   const [box, setBox] = useState(0);
@@ -37,8 +37,11 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
   const columns = (mainCount > MAX_COLUMNS ? 0 : mainCount) * COLUMN + 40;
   const width = Math.max(box, whole ? 0 : showClock ? 2 * columns + CUT : columns);
   const more = current.counts.actions > 0 && current.marks.some((m) => m[4] === 1);
-  const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock) : null), [current, box, width, whole, showClock]);
-  const changed = useMemo(() => (before && !touched ? newlyMissing(before, current) : new Set<string>()), [before, current, touched]);
+  const board = useMemo(() => (box ? buildBoard(current, width, whole, showClock, missing ?? undefined) : null), [current, box, width, whole, showClock, missing]);
+  const changed = useMemo(() => new Set(touched ? [] : board?.rings.filter((r) => r.fresh.length).map((r) => r.key)), [board, touched]);
+  const lost = missing?.lines ?? [];
+  const openLost = (which: number[]) => onOpen({ title: which.length === 1 ? lostName(lost[which[0]]) : `${which.length} lines gone since the last run`,
+    why: `In the last run, not in this one: ${which.map((i) => lost[i].raw).join("  |  ")}`, events: [], gaps: [...new Set(which.flatMap((i) => lost[i].gap ?? []))] });
 
   const windows = current.kind === "windows";
   const clock = current.clocks.find((c) => c.source === "network");
@@ -66,6 +69,16 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
         {showClock && canShowClock && <p className="text-lg">{clockSentence(clock)}. Hollow marks show the logged time.</p>}
       </div>
 
+      {missing && missing.total > 0 && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-5 text-lg">
+          <span className="font-bold text-red">{plural(missing.total, "line")} of the last run {missing.total === 1 ? "is" : "are"} gone</span>
+          {lost.slice(0, 5).map((m, i) => (
+            <button key={i} type="button" onClick={() => openLost([i])} className="min-h-11 underline underline-offset-4">{lostName(m)}</button>
+          ))}
+          {missing.total > 5 && <span className="text-soft">and {(missing.total - 5).toLocaleString("en-IN")} more</span>}
+        </p>
+      )}
+
       <div className="mt-4 grid grid-cols-[6.25rem_minmax(0,1fr)] border-2 border-ink bg-white sm:grid-cols-[12rem_minmax(0,1fr)]">
         <div className="relative border-r border-rule" style={{ height: HEIGHT }}>
           {LANES.map((s) => {
@@ -85,7 +98,7 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
         <div ref={frame} className="overflow-x-auto overflow-y-hidden" tabIndex={width > box ? 0 : undefined}
           role={width > box ? "region" : undefined} aria-label={width > box ? "Evidence board, scrolls sideways" : undefined}>
           {board && <Drawing key={`${whole}-${showClock}`} board={board} changed={changed} exhibits={exhibits} selection={selection}
-            showClock={showClock && canShowClock} onOpen={onOpen} />}
+            showClock={showClock && canShowClock} onOpen={onOpen} onLost={openLost} />}
         </div>
       </div>
       {more && <p className="mt-3 text-base">There are too many unusual records to draw each one. Some are left out here, all are in the timeline.</p>}
@@ -94,16 +107,18 @@ export function EvidenceBoard({ current, before, exhibits, selection, onOpen }: 
   );
 }
 
+const lostName = (m: Missing["lines"][number]) => `${SOURCE_LABEL[m.source]}, ${ist(m.time_utc)}`;
+
 interface DrawingProps {
   board: Board; changed: Set<string>; exhibits: Map<string, number>; selection: Selection | null;
-  showClock: boolean; onOpen: (s: Selection) => void;
+  showClock: boolean; onOpen: (s: Selection) => void; onLost: (which: number[]) => void;
 }
 
-function Drawing({ board, changed, exhibits, selection, showClock, onOpen }: DrawingProps) {
+function Drawing({ board, changed, exhibits, selection, showClock, onOpen, onLost }: DrawingProps) {
   const chosen = new Set(selection?.events);
   const chosenGaps = new Set(selection?.gaps);
   const openEvent = (e: Dot) => onOpen({ title: name(e, exhibits), events: [e.id], gaps: [] });
-  const openRing = (r: Ring) => onOpen({ title: `Missing record in the ${SOURCE_LABEL[r.source].toLowerCase()}`, events: [], gaps: r.gaps });
+  const openRing = (r: Ring) => r.fresh.length ? onLost(r.fresh) : onOpen({ title: `Missing record in the ${SOURCE_LABEL[r.source].toLowerCase()}`, events: [], gaps: r.gaps });
   const shift = { "--from": `${board.clockShift}px` } as CSSProperties;
 
   const lane = (s: Source) => {

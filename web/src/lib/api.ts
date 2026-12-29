@@ -1,4 +1,4 @@
-import type { Case, LiveLog, LogEvent, LogPage, PastCases, Report, StepName } from "./types.ts";
+import type { Case, LiveLog, LogEvent, LogPage, Missing, PastCases, Report, StepName } from "./types.ts";
 
 const OLD_ENGINE = "The engine on this laptop is an older version. Stop it and start it again.";
 
@@ -47,6 +47,11 @@ export async function getCase(id: string): Promise<Case> {
   const result: Case = await (await request(`/cases/${encodeURIComponent(id)}?short=true`)).json();
   if (!result.counts) throw new Error(OLD_ENGINE);
   return result;
+}
+
+/** Which lines of an earlier run are gone in this one. */
+export async function getMissing(id: string, before: string): Promise<Missing> {
+  return (await request(`/cases/${encodeURIComponent(id)}/missing?${new URLSearchParams({ before })}`)).json();
 }
 
 /** One page of 200 lines. A wrong search is an error with a message for the screen. */

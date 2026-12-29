@@ -1,8 +1,8 @@
-// Display only. Compares two finished results in the browser. The engine never sees an earlier run.
+// Display only. Compares the findings of two finished runs in the browser. The analysis never sees an earlier run.
 import type { Case, Claim, Stage, Status } from "./types.ts";
 
 /** All that is kept of an earlier run. */
-export type EarlierRun = Pick<Case, "created_utc" | "claims">;
+export type EarlierRun = Pick<Case, "created_utc" | "claims"> & { id?: string };
 
 export interface Change { stage: Stage; text: string; from: Status | null; to: Status; gone: boolean }
 

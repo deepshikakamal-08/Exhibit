@@ -7,6 +7,7 @@ import json
 import sqlite3
 import zlib
 from datetime import datetime, timedelta, timezone
+from time import monotonic, sleep
 
 from . import brief
 from . import config as c
@@ -47,7 +48,15 @@ START = datetime(1970, 1, 1, tzinfo=timezone.utc)
 def open_file():
     """Opens the database file, and makes its tables the first time."""
     c.CASES.mkdir(parents=True, exist_ok=True)
-    return _prepare(sqlite3.connect(c.CASES / c.DATABASE, timeout=c.DATABASE_WAIT_S, isolation_level=None))
+    give_up = monotonic() + c.DATABASE_WAIT_S
+    while True:
+        try:
+            return _prepare(sqlite3.connect(c.CASES / c.DATABASE, timeout=c.DATABASE_WAIT_S, isolation_level=None))
+        except sqlite3.OperationalError as problem:
+            # SQLite does not wait by itself when several programs or requests make a new file at the same moment
+            if problem.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY or monotonic() > give_up:
+                raise
+            sleep(0.02)
 
 
 def open_memory():
@@ -123,12 +132,16 @@ def _row(e):
 
 # ---------- reading ----------
 
+def shown_time(time):
+    return iso(START + timedelta(milliseconds=time))
+
+
 def _event(row, windows):
     time, reasons, more, *values = row
     e = dict(zip(FIELDS, values))
     if not windows:
         del e["log"]
-    e["time_utc"] = iso(START + timedelta(milliseconds=time))
+    e["time_utc"] = shown_time(time)
     e["reasons"] = json.loads(reasons) if reasons else []
     return {**e, **json.loads(more)} if more else e
 
@@ -167,6 +180,18 @@ def listing(db):
     rows = db.execute("SELECT id, created_utc, kind, names, verdict, lines, findings FROM cases ORDER BY case_no DESC LIMIT ?", (c.CASES_LISTED,))
     cases = [{**dict(zip(("id", "created_utc", "kind", "names", "verdict", "lines", "findings"), r)), "names": json.loads(r[3])} for r in rows]
     return {"cases": cases, "total": db.execute("SELECT COUNT(*) FROM cases").fetchone()[0]}
+
+
+def whole(db, case_id):
+    """What missing.py compares: all lines in the order of their file, unreadable ones too, with the actions and gaps."""
+    no, created, kind, actions = db.execute("SELECT case_no, created_utc, kind, actions FROM cases WHERE id = ?", (case_id,)).fetchone()
+    names = ("id", "source", "line", "record_no", "time", "raw")
+    found = [dict(zip(names, r)) for r in db.execute("SELECT id, source, line, record_no, time, raw FROM events WHERE case_no = ?", (no,))]
+    for f in map(json.loads, (x for (x,) in db.execute("SELECT details FROM files WHERE case_no = ?", (no,)))):
+        found += [dict(zip(names, (None, f["source"], b["line"], None, None, _plain(b["raw"])))) for b in f["bad_lines"]]
+    return {"created_utc": created, "kind": kind, "lines": sorted(found, key=lambda x: (x["source"], x["line"])),
+            "actions": json.loads(zlib.decompress(actions)),
+            "gaps": [json.loads(x) for (x,) in db.execute("SELECT details FROM gaps WHERE case_no = ? ORDER BY n", (no,))]}
 
 
 def lines(db, case_id, ids):

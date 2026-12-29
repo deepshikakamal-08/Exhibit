@@ -24,7 +24,7 @@ HOSTILE = "' OR 1=1; DROP TABLE events; --"
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "CASES", tmp_path / "cases")
-    monkeypatch.setattr(cases, "_unsaved", None)
+    monkeypatch.setattr(cases, "_unsaved", {})
     return TestClient(api.app)
 
 
@@ -220,6 +220,25 @@ def test_two_uploads_at_once(client):
     assert client.get("/cases").json()["total"] == 6
     for name, case in answers.items():
         assert case["saved"] and {e["user"] for e in find(client, case).json()["events"]} == {name}
+
+
+def test_a_new_database_opened_by_many_at_once(client, tmp_path, monkeypatch):
+    """SQLite says "locked" at once when a new file is set up twice at the same moment. That must not cost anyone their case."""
+    problems = []
+
+    def go(start):
+        start.wait()
+        try:
+            store.open_file().close()
+        except sqlite3.Error as problem:
+            problems.append(problem)
+    for n in range(40):
+        monkeypatch.setattr(config, "CASES", tmp_path / f"new{n}")
+        start = threading.Barrier(8)
+        threads = [threading.Thread(target=go, args=(start,)) for _ in range(8)]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+    assert not problems
 
 
 def test_past_cases_open_after_a_restart(client, tmp_path):

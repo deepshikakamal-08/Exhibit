@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { axisTicks, buildBoard, COLUMN, newlyMissing, spread } from "../src/lib/board.ts";
+import { axisTicks, buildBoard, COLUMN, outsideWindow, spread, withMissing } from "../src/lib/board.ts";
 import { numberExhibits } from "../src/lib/exhibits.ts";
-import type { Case, Source } from "../src/lib/types.ts";
+import type { Case, Missing, Source } from "../src/lib/types.ts";
 
 const SOURCES: Source[] = ["auth", "file", "process", "network"];
 const T0 = Date.parse("2026-12-29T10:00:00Z");
@@ -17,7 +17,7 @@ function make(entries: { at: number; score?: number; gone?: Source }[]): Case {
     if (gone) gaps.push({ id: `gap-${n}`, source: gone, kind: "orphan", after_event: `${gone}-${n - 1}`, before_event: `${gone}-${n + 1}` });
     actions.push({ id: `action-${n}`, time_utc, events: present.map((s) => `${s}-${n}`), gaps: gone ? [`gap-${n}`] : [], network_by_time_only: false });
   });
-  return { suspicious_score: 40, events, actions, gaps, claims: [],
+  return { suspicious_score: 40, marks: [], files: [{ name: "x" }], events, actions, gaps, claims: [],
     clocks: [{ source: "network", status: "corrected", clock_fix_s: -420, pairs: 9 }] } as unknown as Case;
 }
 const attack = [{ at: -9000 }, { at: 0, score: 75 }, { at: 0, score: 45 }, { at: 9, score: 50 }];
@@ -44,11 +44,38 @@ test("the default view is the attack window, and actions in one second stay apar
 });
 
 test("a missing record is one ring in its own lane, and only a new one is animated", () => {
-  const [before, after] = [make(attack), make(afterDeletion)];
+  const after = make(afterDeletion);
   const { rings } = buildBoard(after, 1000, false, false);
   assert.deepEqual(rings.map((r) => [r.key, r.source, r.label]), [["action-1|auth", "auth", "Missing"]]);
-  assert.deepEqual([...newlyMissing(before, after)], ["action-1|auth"]);
-  assert.equal(newlyMissing(after, after).size, 0);
+  assert.deepEqual(rings[0].fresh, []); // the engine did not say that it is new
+  const known = buildBoard(after, 1000, false, false, gone({ action: "action-1", gap: "gap-1" })).rings;
+  assert.deepEqual(known.map((r) => [r.key, r.fresh]), [["action-1|auth", [0]]]);
+});
+
+/** What the engine says about one missing line of the login log. */
+const gone = (line: Partial<Missing["lines"][number]>, more: Partial<Missing> = {}): Missing => ({ total: 1, actions: [], gaps: [], events: [], ...more,
+  lines: [{ source: "auth", line: 1, raw: "x", time_utc: new Date(T0).toISOString(), action: null, gap: null, ...line }] });
+
+test("a missing line that did not come with the case still gets its new ring", () => {
+  // The browser has only the attack. The engine sends the ordinary action, its gap and its lines along
+  const full = make([{ at: -9000, gone: "auth" }, ...attack.slice(1)]);
+  const ordinary = (x: { id: string }) => x.id.endsWith("-0");
+  const browser = { ...full, events: full.events.filter((x) => !ordinary(x)), actions: full.actions.filter((x) => !ordinary(x)), gaps: [],
+    marks: full.events.filter(ordinary).map((e) => [e.id, e.source, Date.parse(e.time_utc), e.line, 0]) } as Case;
+  const missing = gone({ action: "action-0", gap: "gap-0", time_utc: full.actions[0].time_utc },
+    { actions: full.actions.filter(ordinary), gaps: full.gaps, events: full.events.filter(ordinary) });
+  const current = withMissing(browser, missing);
+  assert.equal(current.marks.length, 0); // no dot is drawn twice
+  assert.equal(current.events.length, full.events.length);
+  assert.ok(outsideWindow(current, missing)); // so the board starts with all records
+  const rings = buildBoard(current, 1000, true, false, missing).rings;
+  assert.deepEqual(rings.map((r) => [r.key, r.fresh]), [["action-0|auth", [0]]]);
+  assert.equal(outsideWindow(make(afterDeletion), gone({ action: "action-1", gap: "gap-1" })), false);
+});
+
+test("a missing line that left no gap gets a ring at its own time", () => {
+  const { rings } = buildBoard(make(attack), 1000, false, false, gone({}));
+  assert.deepEqual(rings.map((r) => [r.key, r.source, r.gaps, r.fresh, r.label]), [["gone-0", "auth", [], [0], "Missing"]]);
 });
 
 test("clock view: logged times get their own piece of the axis, as far away as the measured error", () => {
@@ -76,4 +103,12 @@ test("spreading keeps the order and stays inside, and an empty case does not bre
   assert.ok(xs.every((x, i) => x >= 0 && x <= 100 && (!i || x > xs[i - 1])));
   assert.equal(buildBoard(make([]), 500, false, false).hasAttack, false);
   assert.ok(axisTicks(T0, T0 + 60_000, 1000).length > 1);
+});
+
+test("dates on the axis never overlap, also when the logs cover a year", () => {
+  for (const days of [1, 10, 71, 365]) {
+    const ticks = axisTicks(T0 - days * 86_400_000, T0, 1070);
+    assert.ok(ticks.length >= 2);
+    for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i].x - ticks[i - 1].x >= 130);
+  }
 });

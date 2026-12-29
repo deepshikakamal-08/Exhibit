@@ -1,6 +1,6 @@
 // Works out what the evidence board shows. No drawing here, so it can be tested.
 // Every link comes from case.actions, which is exactly what the engine joined.
-import type { Action, Case, Gap, LogEvent, Source } from "./types.ts";
+import type { Action, Case, Gap, LogEvent, Missing, Source } from "./types.ts";
 
 export const LANES: Source[] = ["auth", "file", "process", "network"];
 
@@ -11,7 +11,8 @@ export const CUT = 48;    // pixels for the cut in the axis
 /** What a dot needs to be drawn and opened. */
 export type Dot = Pick<LogEvent, "id" | "source" | "time_utc" | "file" | "line">;
 export interface Mark { event: Dot; x: number }
-export interface Ring { key: string; source: Source; x: number; gaps: string[]; label: string }
+/** `fresh`: which of the lines missing since the last run this ring stands for. */
+export interface Ring { key: string; source: Source; x: number; gaps: string[]; label: string; fresh: number[] }
 export interface Thread { action: Action; x: number; main: boolean; nodes: { source: Source; missing: boolean }[] }
 /** A stretch of the time axis. There are two only when the clock view cuts out the empty time between them. */
 export interface Segment { start: number; end: number; x: number; width: number }
@@ -47,7 +48,7 @@ export function spread(xs: number[], width: number, wanted: number): number[] {
   return out;
 }
 
-export function buildBoard(current: Case, width: number, whole: boolean, showClock: boolean): Board {
+export function buildBoard(current: Case, width: number, whole: boolean, showClock: boolean, missing?: Missing): Board {
   const events = new Map(current.events.map((e) => [e.id, e]));
   const gaps = new Map(current.gaps.map((g) => [g.id, g]));
   const cited = new Set(current.claims.flatMap((c) => c.evidence));
@@ -114,7 +115,7 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
     for (const g of a.gaps.map((id) => gaps.get(id)!)) {
       if (isWholeLog(g)) continue; // the lane itself says that the log is absent
       missing.add(g.source);
-      const ring = { key: `${a.id}|${g.source}`, source: g.source, x, gaps: [g.id], label: "" };
+      const ring = { key: `${a.id}|${g.source}`, source: g.source, x, gaps: [g.id], label: "", fresh: [] };
       rings.push(ring);
       ringAt.set(placeOf(g), ring);
     }
@@ -132,9 +133,18 @@ export function buildBoard(current: Case, width: number, whole: boolean, showClo
     }
     const sides = [g.after_event, g.before_event].map((id) => (id ? events.get(id) : undefined)).filter((e) => e !== undefined);
     if (sides.length === 2 && sides.every((e) => inside(ms(e)))) {
-      rings.push({ key: g.id, source: g.source, x: (xOf(sides[0]) + xOf(sides[1])) / 2, gaps: [g.id], label: "" });
+      rings.push({ key: g.id, source: g.source, x: (xOf(sides[0]) + xOf(sides[1])) / 2, gaps: [g.id], label: "", fresh: [] });
     }
   }
+  // Lines that are gone since the last run. One that left no gap in these logs gets a ring at its own time
+  missing?.lines.forEach((m, i) => {
+    const ring = rings.find((r) => (m.action ? r.key === `${m.action}|${m.source}` : m.gap !== null && r.gaps.includes(m.gap)));
+    if (ring) ring.fresh.push(i);
+    else if (LANES.includes(m.source) && inside(Date.parse(m.time_utc))) {
+      rings.push({ key: `gone-${i}`, source: m.source, x: scale(Date.parse(m.time_utc)), gaps: m.gap ? [m.gap] : [], label: "", fresh: [i] });
+    }
+  });
+  rings.sort((a, b) => a.fresh.length - b.fresh.length); // new ones are drawn last, so nothing covers them
   labelRings(rings);
   return { segments, width, main, normal, rings, threads, clockShift, hasAttack, crowded };
 }
@@ -152,28 +162,26 @@ function labelRings(rings: Ring[]) {
   }
 }
 
-/** Rings for records that the earlier run still had. Matched by the raw text of the action's other lines. */
-export function newlyMissing(before: Case, after: Case): Set<string> {
-  const index = (c: Case) => new Map(c.events.map((e) => [e.id, e]));
-  const [was, now] = [index(before), index(after)];
-  const earlier = new Map<string, Action>();
-  for (const a of before.actions) for (const id of a.events) earlier.set(`${was.get(id)!.source}|${was.get(id)!.raw}`, a);
-  const gaps = new Map(after.gaps.map((g) => [g.id, g]));
-  const found = new Set<string>();
-  for (const a of after.actions) {
-    if (!a.gaps.length) continue;
-    // Numbered lines first: two file log lines in one second can have the same text
-    const lines = a.events.map((id) => now.get(id)!).sort((x, y) => Number(y.record_no !== null) - Number(x.record_no !== null));
-    const old = lines.map((e) => earlier.get(`${e.source}|${e.raw}`)).find((x) => x);
-    if (!old) continue;
-    const had = new Set(old.events.map((id) => was.get(id)!.source));
-    for (const id of a.gaps) if (had.has(gaps.get(id)!.source)) found.add(`${a.id}|${gaps.get(id)!.source}`);
-  }
-  return found;
+/** Adds the lines, actions and gaps that the missing lines need, for those that did not come with the case. */
+export function withMissing(current: Case, missing: Missing): Case {
+  const add = <T extends { id: string }>(old: T[], extra: T[]) => {
+    const known = new Set(old.map((x) => x.id));
+    return [...old, ...extra.filter((x) => !known.has(x.id))];
+  };
+  const events = add(current.events, missing.events);
+  const ids = new Set(events.map((e) => e.id));
+  return { ...current, events, actions: add(current.actions, missing.actions), gaps: add(current.gaps, missing.gaps),
+    marks: current.marks.filter((m) => !ids.has(m[0])) };
+}
+
+/** The attack window hides a missing line from another time. The board then starts with all records. */
+export function outsideWindow(current: Case, missing: Missing): boolean {
+  const board = buildBoard(current, 1000, false, false, missing);
+  return board.hasAttack && missing.lines.some((_, i) => !board.rings.some((r) => r.fresh.includes(i)));
 }
 
 const S = 1000, M = 60 * S, H = 60 * M;
-const NICE = [1, 2, 5, 10, 15, 30].map((n) => n * S).concat([1, 2, 5, 10, 15, 30].map((n) => n * M), [1, 2, 3, 6, 12, 24, 48].map((n) => n * H));
+const NICE = [1, 2, 5, 10, 15, 30].map((n) => n * S).concat([1, 2, 5, 10, 15, 30].map((n) => n * M), [1, 2, 3, 6, 12, 24, 48].map((n) => n * H), [4, 7, 14, 30, 60, 120, 365].map((n) => n * 24 * H));
 
 /** Round clock times in IST, with room for each label. */
 export function axisTicks(start: number, end: number, width: number, room = 130): { t: number; x: number }[] {

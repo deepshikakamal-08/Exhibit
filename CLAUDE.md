@@ -20,6 +20,7 @@
 - Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
   Code frozen in 7340a28. The two unseen files were NOT run: Windows Defender blocks them. The user decided to merge without running them. Never claim a result on unseen data
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
+- New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - In progress: nothing. Exact next step: copy exhibit-a to exhibit-demo with .env and venv (scikit-learn is new; the user does this) and rehearse on the real phone
 - Part D2, evidence board and projector look: DONE
 - Part C, web screen: DONE. One screen only. No login, dashboard or chatbot
@@ -106,6 +107,8 @@
   `data/cases/exhibit.db`). It stores what the engine returned and decides nothing: a stored case must equal the result of `analyse()`.
   Values go into SQL as parameters only, and a test reads the code to check it. One case is one transaction, written after its originals.
   If saving fails, the same tables are used in memory for the last case, with `saved: false`. Change `VERSION` when a table changes.
+- `missing.py` lists the lines of the previous run that are gone, for the screen only (`GET /cases/{id}/missing?before=`). It runs after both
+  cases are finished and only reads them. An edited line is not a deleted one. It may never feed the analysis, a claim or a label.
 - `brief.py` chooses what the browser gets first (`?short=true`). `search.py` reads a search and returns values, never SQL.
 - `import_logs.py` is the command for big files. `tests/scale.py` measures. auth.log has no year, so logs over one year are read wrongly.
 - `tests/conftest.py` keeps every test away from `.env` and the internet. `api.py` is the web API. Limits and points are in `config.py`.
@@ -122,10 +125,10 @@
 - The cards lead by `topic`, never by ATT&CK id. Next to a likely attack, `review` claims get their own section.
 - `ChallengePanel.tsx` shows one entry of `challenges` below the cards. `src/lib/challenge.ts` writes its one-sentence summary.
 - `Report.tsx` shows the report and is the print view: when a report is open, printing hides everything else.
-- `src/lib/compare.ts` compares two runs in the browser, for display only. The engine must never use an earlier run.
-- `src/lib/session.ts` keeps the comparison in session storage: the case id and the earlier claims only.
+- `src/lib/compare.ts` compares the findings of two runs in the browser, for display only. The analysis must never use an earlier run.
+- `src/lib/session.ts` keeps the comparison in session storage: the two case ids and the earlier claims only.
 - `compare.ts` matches claims by their text, so check it when changing wording in `engine/claims.py`.
-- `src/lib/board.ts` works out the evidence board. It draws only the links in the case's `actions`, which the engine joined.
+- `src/lib/board.ts` works out the evidence board. New rings (`fresh`) come from the engine's list of missing lines. It draws only the links in the case's `actions`, which the engine joined.
 - `POST /cases/live?stream=true` sends each finished step with its real count. `GET /live` feeds the start screen.
 - Red means only one thing: not proven or missing. Only what changed is animated: a status, a new ring, the clock correction.
 - No external links, fonts or scripts, and never `dangerouslySetInnerHTML`. Tests check both.

@@ -11,7 +11,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
 from . import config as c
-from . import search, store
+from . import missing, search, store
 from .analyse import CaseError, steps
 from .models import iso
 from .parsers import PARSERS, split_lines
@@ -63,14 +63,13 @@ def create_steps(files, short=False, most=None):
 
 # ---------- keeping a case ----------
 
-# The last case that could not be saved: its id, a database in memory, and why. It can be searched until the engine stops
-_unsaved = None
-_one_at_a_time = threading.RLock()  # that database is shared by all requests
+# The last cases that could not be saved: id -> (a database in memory, why). They can be searched until the engine stops
+_unsaved = {}
+_one_at_a_time = threading.RLock()  # those databases are shared by all requests
 
 
 def _keep(case, files, short):
     """Saves the case. A problem with the disk or the database never costs the analysis: it is said on the screen instead."""
-    global _unsaved
     folder = c.CASES / case["id"]
     try:
         folder.mkdir(parents=True)
@@ -90,9 +89,9 @@ def _keep(case, files, short):
     with _one_at_a_time:
         db = store.open_memory()
         store.save(db, case)
-        if _unsaved:
-            _unsaved[1].close()
-        _unsaved = (case["id"], db, reason)
+        _unsaved[case["id"]] = (db, reason)
+        while len(_unsaved) > c.UNSAVED_KEPT:
+            _unsaved.pop(next(iter(_unsaved)))[0].close()
         return report_case(case["id"], short)
 
 
@@ -109,8 +108,8 @@ def _remove(folder):
 def _database(case_id):
     """The database that holds this case, or None if there is no such case."""
     with _one_at_a_time:
-        if _unsaved and _unsaved[0] == case_id:
-            yield _unsaved[1]
+        if case_id in _unsaved:
+            yield _unsaved[case_id][0]
             return
     if not re.fullmatch(r"[0-9a-f]{16}", case_id) or not (c.CASES / case_id).is_dir():
         yield None
@@ -137,9 +136,9 @@ def report_case(case_id, short=False):
         case = db and store.load(db, case_id, short)
     if not case:
         return None
-    unsaved = _unsaved if _unsaved and _unsaved[0] == case_id else None
+    unsaved = _unsaved.get(case_id)
     if short or unsaved:
-        case.update(saved=not unsaved, not_saved_because=unsaved[2] if unsaved else "")
+        case.update(saved=not unsaved, not_saved_because=unsaved[1] if unsaved else "")
     for f in case["files"]:
         original = c.CASES / case_id / f["stored_as"] if "stored_as" in f else None
         f["sha256_now"] = _hash(original) if original and original.exists() else None
@@ -162,6 +161,26 @@ def page(case_id, text, flagged, number):
 def lines(case_id, ids):
     with _database(case_id) as db:
         return db and store.lines(db, case_id, ids)
+
+
+def gone_since(before, case_id):
+    """The lines of an earlier case that this case does not have, with all the screen needs to draw them. None if a case is unknown."""
+    runs = []
+    for i in (before, case_id):
+        with _database(i) as db:
+            if not db:
+                return None
+            runs.append(store.whole(db, i))
+    old, new = runs
+    # Windows event files are not two states of one log, so there is nothing to compare
+    found = [] if old["kind"] or new["kind"] else missing.compare(old, new)
+    shown = found[:c.MISSING_LISTED]
+    wanted, gap_ids = {x["action"] for x in shown}, {x["gap"] for x in shown}
+    actions = [a for a in new["actions"] if a["id"] in wanted]
+    gaps = [g for g in new["gaps"] if g["id"] in gap_ids or any(g["id"] in a["gaps"] for a in actions)]
+    ids = {i for a in actions for i in a["events"]} | {i for g in gaps for i in (g["after_event"], g["before_event"], *g["evidence"][:c.FIRST_GAP_LINES]) if i}
+    return {"total": len(found), "actions": actions, "gaps": gaps, "events": lines(case_id, sorted(ids)),
+            "lines": [{"source": x["source"], "line": x["line"], "raw": x["raw"], "time_utc": store.shown_time(x["time"]), "action": x["action"], "gap": x["gap"]} for x in shown]}
 
 
 def past():

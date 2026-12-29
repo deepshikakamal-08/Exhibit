@@ -28,6 +28,11 @@ SEARCH_CHARS = 300
 SEARCH_STARS = 3         # each star makes the comparison slower
 SEARCH_HINTS = 30
 
+# Comparison with the previous run, for the screen (missing.py)
+MISSING_LISTED = 200     # more deleted lines than this are only counted
+EDITS_COMPARED = 400     # pairs of lines compared letter by letter in one place. More are matched in order
+UNSAVED_KEPT = 2         # cases that could not be saved: this run and the one before it
+
 # Windows event files only (engine/windows). One file holds many logs, so it may be larger. All other files keep the limits above
 WINDOWS_FILE_BYTES = 64 * 1024 * 1024
 WINDOWS_LINES = 200_000

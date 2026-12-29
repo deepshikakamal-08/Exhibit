@@ -13,7 +13,7 @@ export function Changes({ before, after }: { before: EarlierRun; after: Case }) 
   return (
     <Section title="Changed since last run"
       intro={<>Compared with the run at {ist(before.created_utc)}. For display only: the engine analysed these logs
-        fresh and never uses an earlier run.</>}>
+        fresh, and no finding uses an earlier run.</>}>
       {changes.length === 0 && <p className="text-lg">Nothing changed. Both runs reach the same findings.</p>}
       <ul className="border-t-2 border-ink">
         {(all ? changes : changes.slice(0, SHOWN)).map((c, i) => (

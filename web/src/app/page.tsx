@@ -14,11 +14,12 @@ import { Start } from "../components/Start.tsx";
 import { Steps } from "../components/Steps.tsx";
 import { Timeline } from "../components/Timeline.tsx";
 import { AiText, AlsoUnusual, Assessment, claimSelection, LostLogs, Verdict, WorthALook } from "../components/Verdict.tsx";
-import { getCase, getLines, investigate, writeReport } from "../lib/api.ts";
+import { getCase, getLines, getMissing, investigate, writeReport } from "../lib/api.ts";
+import { withMissing } from "../lib/board.ts";
 import { type EarlierRun, headline, onCards } from "../lib/compare.ts";
 import { numberExhibits } from "../lib/exhibits.ts";
 import { clear, load, save } from "../lib/session.ts";
-import type { Case, Counts, LogEvent, Report as WrittenReport } from "../lib/types.ts";
+import type { Case, Counts, LogEvent, Missing, Report as WrittenReport } from "../lib/types.ts";
 
 /** The same counts the engine reported while it worked. */
 const finalCounts = (c: Case): Counts => ({
@@ -30,7 +31,9 @@ const finalCounts = (c: Case): Counts => ({
 export default function Page() {
   const [current, setCurrent] = useState<Case | null>(null);
   const [previous, setPrevious] = useState<EarlierRun | null>(null);
-  const [justBefore, setJustBefore] = useState<Case | null>(null); // only to animate what changed, gone after a reload
+  const [justRun, setJustRun] = useState(false); // only what changed just now is animated, not after a reload
+  const [missing, setMissing] = useState<Missing | null>(null); // lines of the previous run that are gone
+  const [notCompared, setNotCompared] = useState("");
   const [selected, setSelected] = useState<Selection | null>(null);
   const [fetched, setFetched] = useState<LogEvent[]>([]); // lines asked for later, beside those that came with the case
   const [counts, setCounts] = useState<Counts>({});
@@ -48,10 +51,15 @@ export default function Page() {
   const evidence = useRef<HTMLElement>(null);
   const panel = useRef<HTMLElement>(null);
 
-  function show(result: Case, earlier: EarlierRun | null, before: Case | null) {
+  async function show(result: Case, earlier: EarlierRun | null, now: boolean) {
+    // Asked after the analysis is finished. If it fails, the result itself is still complete
+    let gone: Missing | null = null, problem = "";
+    if (earlier?.id) gone = await getMissing(result.id, earlier.id).catch((e: Error) => { problem = e.message; return null; });
     setPrevious(earlier);
-    setJustBefore(before);
-    setCurrent(result);
+    setJustRun(now && !!earlier);
+    setMissing(gone);
+    setNotCompared(problem);
+    setCurrent(gone ? withMissing(result, gone) : result);
     setFetched([]);
     shown.current = result.id;
     setReport(null); // a report belongs to one run
@@ -67,7 +75,7 @@ export default function Page() {
     setBusy(true);
     setError("");
     try {
-      show(await getCase(id), null, null);
+      await show(await getCase(id), null, false);
       save(sessionStorage, { currentId: id, previous: null });
       scrollTo(0, 0);
     } catch (problem) {
@@ -83,7 +91,7 @@ export default function Page() {
     if (!saved) return;
     setBusy(true);
     getCase(saved.currentId)
-      .then((result) => show(result, saved.previous, null))
+      .then((result) => show(result, saved.previous, false))
       .catch((problem: Error) => {
         clear(sessionStorage);
         setError(`The last run could not be loaded again. ${problem.message}`);
@@ -95,7 +103,8 @@ export default function Page() {
     clear(sessionStorage);
     setCurrent(null);
     setPrevious(null);
-    setJustBefore(null);
+    setMissing(null);
+    setNotCompared("");
     setSelected(null);
     setReport(null);
     setReportError("");
@@ -109,7 +118,7 @@ export default function Page() {
     try {
       const result = await investigate((step, count) => setCounts((old) => ({ ...old, [step]: count })), files);
       const before = current?.kind === result.kind ? current : null; // exam portal logs and Windows events have nothing to compare
-      show(result, before, before);
+      await show(result, before, true);
       save(sessionStorage, { currentId: result.id, previous: before });
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "Something went wrong.");
@@ -203,7 +212,7 @@ export default function Page() {
         {current && (
           <>
             <div className={`mt-6 ${report ? "print:hidden" : ""}`}><Steps compact counts={busy ? counts : finalCounts(current)} /></div>
-            <div className={`${busy ? "opacity-50" : ""} ${justBefore ? "" : "still"} ${report ? "print:hidden" : ""}`}>
+            <div className={`${busy ? "opacity-50" : ""} ${justRun ? "" : "still"} ${report ? "print:hidden" : ""}`}>
               {!current.saved && (
                 <div role="alert" className="mt-8 border-4 border-ink bg-white p-5">
                   <p className="text-2xl font-bold">This case was not saved</p>
@@ -220,7 +229,8 @@ export default function Page() {
                 <ChallengePanel ref={panel} text={questioned} status={accused?.status} challenge={defence} events={events} onOpen={(s) => open(s, "challenge")} onClose={() => setChallenged(null)} />
               )}
               <AiText current={current} events={events} exhibits={exhibits} selected={selected} onOpen={openHere} {...ask} />
-              <EvidenceBoard key={`b-${current.id}`} current={current} before={justBefore} exhibits={exhibits}
+              {notCompared && <p role="alert" className="mt-8 text-lg [overflow-wrap:anywhere]">The lines of the last run could not be compared with this one. {notCompared}</p>}
+              <EvidenceBoard key={`b-${current.id}`} current={current} missing={missing} exhibits={exhibits}
                 selection={selected} onOpen={openHere} />
               <Evidence ref={evidence} selection={selected} events={events} exhibits={exhibits} current={current} onOpen={openHere}
                 back={cameFrom === "report" && report ? { label: "Back to the report", go: () => setToReport((n) => n + 1) }

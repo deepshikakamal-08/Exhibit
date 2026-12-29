@@ -86,6 +86,13 @@ export interface Case {
   saved: boolean; not_saved_because: string;
 }
 
+/** Lines of the previous run that are gone. The engine compares the two finished runs, see engine/missing.py */
+export interface Missing {
+  total: number; // `lines` has at most the first 200
+  lines: { source: Source; line: number; raw: string; time_utc: string; action: string | null; gap: string | null }[];
+  actions: Action[]; gaps: Gap[]; events: LogEvent[]; // what the board needs to draw them, also when it did not come with the case
+}
+
 /** One page of lines, in time order. */
 export interface LogPage { events: LogEvent[]; total: number; page: number; pages: number; size: number }
 
