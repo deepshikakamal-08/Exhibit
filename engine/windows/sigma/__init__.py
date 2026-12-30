@@ -1,4 +1,4 @@
-"""Public detection rules from SigmaHQ (levels high and critical), at one fixed commit. rules.json is made by tests/get_sigma.py, see NOTICE.
+"""Public detection rules from SigmaHQ (levels high and critical in rules.json, medium in weaker.json), at one fixed commit. Both are made by tests/get_sigma.py, see NOTICE.
 
 A match is a lead for a person, not proof. findings.py says so, and a match alone never makes a case an attack.
 """
@@ -10,6 +10,7 @@ from urllib.parse import quote
 from .matcher import SYSMON, Line, Unsupported, as_sysmon, compile_rule  # noqa: F401  SYSMON and Unsupported are for the tests
 
 RULES = Path(__file__).parent / "rules.json"
+WEAKER = Path(__file__).parent / "weaker.json"
 
 
 class Library:
@@ -35,7 +36,7 @@ class Library:
         return found
 
 
-def load(path=RULES):
+def load(path=RULES, levels=("high", "critical")):
     """Broken rules are counted and left out. Without a readable file there are no rules, and the case says so."""
     library = Library()
     try:
@@ -46,7 +47,7 @@ def load(path=RULES):
         return library
     for raw in rules:
         try:
-            rule = compile_rule(raw)
+            rule = compile_rule(raw, levels)
         except Unsupported as reason:
             library.skipped[str(reason)] += 1
             continue

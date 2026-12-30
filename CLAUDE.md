@@ -33,6 +33,7 @@
   scored once on f83651f with everything up to remote service control. It counts leads, not explained attacks, and not each rule on its own. Always say it with its limits:
   false alarms on normal Windows computers were not measured. All of these recordings are development files now
 - "How they got in" from the chain of a likely attack (Office program, document, what it started): DONE, tests in tests/test_document.py. The rule was written after we had seen BOTS
+- Weaker leads (Sigma rules of level medium, a closed list below the others): DONE, 974 of 1,029 loaded, tests in tests/test_weaker.py, results in docs/SIGMA.md
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -110,6 +111,7 @@
   A test answers True, False or None (the log cannot say). Only True is a match. `windows/leads.py` groups and links the matches.
   Claims with topic sigma carry `rule` (title, id, author, level, link, attack_ids, innocent), are always `review`, have no ATT&CK ID of ours and their own section, never a card.
   The licence (DRL 1.1) needs title, id, author and link on screen and in NOTICE. Show links as plain text.
+- `windows/weaker.py`: matches of `weaker.json` (level medium). `weaker` in the case, never a claim. It never changes the assessment, points or other matches
 - `parsers/splunk.py` reads exports as a stream and guards against archives that unpack to a huge size. `windows/exports.py` chooses and counts lines: every line of
   every file is counted once. `windows/firewall.py` works out the firewall's time zone and clock error, then matches lines by both addresses and both ports.
   Computer clocks are only compared (`ahead_s`, status "compared"). `when` is put on one scale inside the engine to link lines, `links.logged()` gives the logged time back,

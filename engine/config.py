@@ -66,6 +66,9 @@ SIGMA_LOOP = 256             # a repeat with a higher limit counts as endless
 SIGMA_CONDITION_WORDS = 300
 SIGMA_SECONDS = 60           # then the remaining lines are not checked, and the case says so
 SIGMA_FINDINGS = 60
+WEAKER_SECONDS = 30          # for the medium rules, on top of SIGMA_SECONDS, so they never take time from the others
+WEAKER_LEADS = 100           # listed. The rest is counted
+WEAKER_LINES = 3             # lines kept for each of them
 POINTS_SIGMA = 40            # enough to stand out on the board. Points never make an attack here
 # One program changing very many user files quickly, as when files are encrypted for ransom (ATT&CK T1486). On its own only ever "needs review"
 MANY_FILES = 100             # different files. A person saves a few in a minute, and a program with settings writes outside the user's own folders

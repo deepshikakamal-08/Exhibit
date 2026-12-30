@@ -6,6 +6,7 @@
   patterns.py         password spraying, Kerberoasting and share discovery
   exports.py          Splunk exports: Sysmon lines, and firewall lines beside them
   firewall.py         time zone and clock error of the firewall, and which of its lines is about which connection
+  weaker.py           lines that match a public rule of level medium. A list of its own, no finding
   ransom.py           commands that remove ways to restore files, and whether many files were changed close to them
   logging_off.py      logging that was switched off, cleared or moved
   chains.py           programs that started each other, or ran a file that another one wrote
@@ -23,7 +24,7 @@ from ..claims import count
 from ..models import in_words, iso
 from ..parsers import windows as parser
 from . import chains as chain_steps
-from . import findings, firewall, leads, links, logging_off, ransom, rules
+from . import findings, firewall, leads, links, logging_off, ransom, rules, weaker
 from .exports import Exports
 from .patterns import account
 
@@ -75,11 +76,13 @@ def _investigate(name, found, checker, exports=None):
     chains = chain_steps.find(actions, events, checker.hits, patterns)
     claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains, switched_off, removals)
     about_rules = leads.shown(checker, left_out)
+    weak = weaker.shown(checker.weaker, {e.id for e in events}, exports, short)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find((_words(e) for e in events), [(b.get("file", name), b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
     yield "claims", len(claims)
 
     raw_wanted = {i for x in claims for i in x.evidence} | {i for g in gaps for i in (g["after_event"], g["before_event"])}
+    raw_wanted |= {i for x in weak["leads"] for i in x["events"]}
     raw_wanted |= {e.id for a in actions if a.verdict for e in a.lines}
     span = max(e.when for e in events) - min(e.when for e in events) if events else timedelta(0)
     result = {
@@ -89,7 +92,7 @@ def _investigate(name, found, checker, exports=None):
         "lost_logs": [],
         "clocks": clocks,
         "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
-        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short, (exports.filters() if exports else []) + leads.unchecked(about_rules), switched_off, removals),
+        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short, (exports.filters() if exports else []) + leads.unchecked(about_rules), switched_off, removals, weak["found"]),
         "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
@@ -98,7 +101,8 @@ def _investigate(name, found, checker, exports=None):
         "chains": chain_steps.show(chains, short),
         "actions": show_actions(actions, network, gaps, short),
         "sigma": about_rules,
-        "limitations": leads.limits(about_rules) + (exports.limitations() + _seen_by_firewall(events, network) if exports else [])
+        "weaker": weak,
+        "limitations": leads.limits(about_rules) + weaker.limits(weak) + (exports.limitations() + _seen_by_firewall(events, network) if exports else [])
         + limitations(report, zones, clocks, short)}
     # A big import holds a million lines. Each is freed as soon as it is written down, so they are never in memory twice
     del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text, chains, switched_off, removals
@@ -192,7 +196,7 @@ def number_gaps(name, lines, zones, fixes, events, short):
 
 # ---------- assessment and what the screens need ----------
 
-def assess(stories, waves, patterns, matches, events, report, ai_text, short, incomplete=(), switched_off=(), removals=()):
+def assess(stories, waves, patterns, matches, events, report, ai_text, short, incomplete=(), switched_off=(), removals=(), weak=0):
     """The same verdicts as for the exam portal. Only password guessing, or both signs of ransom.py together, make it "attack"."""
     both = [r for r in removals if r.burst]
     reasons = [f"Matches how ransomware behaves: on {short[r.host]}, commands to {in_words(r.aims)}, and {r.burst.source} changed {len(r.burst.files):,} user files, "
@@ -266,6 +270,8 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
     if ai_text:
         verdict = "review" if verdict == "nothing" else verdict
         reasons.append("Some log text looks like an instruction to an AI.")
+    if weak and verdict in ("nothing", "unknown"):
+        reasons.insert(0, f"Nothing unusual found by the main rules. {count(weak, 'weaker lead')} from public rules of level medium {'is' if weak == 1 else 'are'} listed further down.")
     reasons.append(f"{report['events']:,} lines were read and judged. Of the other {report['other_events']:,}, {report['checked_events']:,} were only checked against the Sigma rules, and the rest only counted.")
     return {"verdict": verdict, "reasons": list(dict.fromkeys(reasons)), "note": note}
 

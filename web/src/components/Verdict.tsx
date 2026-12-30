@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { aiText, claimKey, type EarlierRun, headline, loggingOff, onCards, ruleMatches } from "../lib/compare.ts";
 import { ATTACK_NAME, plural, SOURCE_LABEL, stages, STATUS_LABEL, VERDICT_LABEL } from "../lib/format.ts";
-import type { Case, Claim, LogEvent, SigmaRule, Status } from "../lib/types.ts";
+import type { Case, Claim, LogEvent, SigmaRule, Status, Weaker } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
 import { Section, TextButton } from "./Section.tsx";
 import { StatusLabel } from "./StatusLabel.tsx";
@@ -104,7 +104,38 @@ export function RuleMatches({ current, ...shared }: Shared & { current: Case }) 
       {claims.length > FIRST_MATCHES && <TextButton onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${claims.length - FIRST_MATCHES} more`}</TextButton>}
       {sigma.left_out > 0 && <p className="mt-3 text-lg">{sigma.left_out.toLocaleString("en-IN")} more are left out here.</p>}
       {sigma.unchecked > 0 && <p className="mt-3 text-lg">{plural(sigma.unchecked, "line")} not checked, because the time for it was used up.</p>}
+      {current.weaker && <WeakerLeads weaker={current.weaker} events={shared.events} onOpen={shared.onOpen} />}
     </Section>
+  );
+}
+
+/** Closed at first, because ordinary work often matches these rules. */
+function WeakerLeads({ weaker, events, onOpen }: { weaker: Weaker } & Pick<Shared, "events" | "onOpen">) {
+  const link = "min-h-11 underline decoration-1 underline-offset-4 hover:decoration-2";
+  return (
+    <details className="mt-6 border-2 border-rule bg-white">
+      <summary className="min-h-11 cursor-pointer p-5 text-xl font-bold">Weaker leads: {weaker.found.toLocaleString("en-IN")}</summary>
+      <p className="px-5 pb-5 text-lg text-soft">
+        {weaker.problem || <>Matches of {weaker.loaded.toLocaleString("en-IN")} public rules of level medium. Ordinary work often matches them, so they have no proof label and do not change the assessment.</>}
+        {weaker.unchecked > 0 && ` ${plural(weaker.unchecked, "line")} not checked, because the time for it was used up.`}
+      </p>
+      <ul>
+        {weaker.leads.map((x) => (
+          <li key={`${x.rule.id} ${x.host}`} className="border-t border-rule pt-4">
+            <p className="px-5 text-lg [overflow-wrap:anywhere]"><b>{x.rule.title}</b> matches {plural(x.count, "line")} on {x.host}.</p>
+            <p className="flex flex-wrap items-center gap-x-5 px-5 text-lg">
+              {x.events.map((id) => events.get(id)).filter((e) => e !== undefined).map((e) => (
+                <button key={e.id} type="button" className={link} onClick={() => onOpen({ title: `Weaker lead: ${x.rule.title}`, events: [e.id], gaps: [] })}>Line {e.line.toLocaleString("en-IN")}</button>
+              ))}
+              {x.lines.length > 0 && <span className="py-2 text-soft [overflow-wrap:anywhere]">Not read by other rules: {x.lines.join("; ")}</span>}
+              {x.count > x.events.length + x.lines.length && <span className="py-2 text-soft">and {(x.count - x.events.length - x.lines.length).toLocaleString("en-IN")} more</span>}
+            </p>
+            <RuleSource rule={x.rule} />
+          </li>
+        ))}
+      </ul>
+      {weaker.found > weaker.leads.length && <p className="border-t border-rule p-5 text-lg">{(weaker.found - weaker.leads.length).toLocaleString("en-IN")} more are left out here.</p>}
+    </details>
   );
 }
 

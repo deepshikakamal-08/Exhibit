@@ -42,6 +42,7 @@ def choose(case):
     first |= {i for x in case["challenges"] for e in x["explanations"] for i in e["evidence"]}
     first |= {i for x in case.get("chains", []) for s in x["steps"] for i in (s["event"], *(e for d in s["did"] for e in d["events"])) if i}
     first |= {i for n in case["ml"]["notes"] for i in n["evidence"]}
+    first |= {i for x in case.get("weaker", {}).get("leads", []) for i in x["events"]}
     for g in gaps:
         if g["id"] in first_gaps:
             first.update(i for i in (g["after_event"], g["before_event"], *g["evidence"][:c.FIRST_GAP_LINES]) if i)

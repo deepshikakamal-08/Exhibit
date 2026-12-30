@@ -11,7 +11,7 @@ from time import monotonic
 from .. import config as c
 from ..claims import count
 from ..parsers.windows import base
-from . import sigma
+from . import sigma, weaker
 from .links import Action, seconds
 from .patterns import account, is_person
 
@@ -27,13 +27,18 @@ class Checker:
     def __init__(self, seconds=None):
         self.library, self.start, self.hits, self.unchecked = library(), monotonic(), {}, 0
         self.seconds = c.SIGMA_SECONDS if seconds is None else seconds
+        self.weaker = weaker.Checker(seconds)
 
     def __call__(self, number, channel, kind, row):
+        self.weaker(number, channel, kind, row)
+        return self._main(number, channel, kind, row)
+
+    def _main(self, number, channel, kind, row):
         """None: no rule asks for this kind. Else whether the line matches."""
         plain, renamed = self.library.for_kind(channel, kind)
         if not plain and not renamed:
             return None
-        if monotonic() - self.start >= self.seconds:
+        if monotonic() - self.start - self.weaker.spent >= self.seconds:
             self.unchecked += 1
             return None
         found = self.library.find(channel, kind, row)

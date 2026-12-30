@@ -141,6 +141,9 @@ class Exports:
     def _source_of(self, number):
         return next(s for s in self.sources if s.start < number <= s.start + s.lines)
 
+    def source_of(self, number):
+        return self._source_of(number)
+
     def place(self, e):
         """From the number in all exports to the file and the line in it."""
         s = self._source_of(e.line)

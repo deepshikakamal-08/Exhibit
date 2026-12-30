@@ -29,8 +29,12 @@ export interface Claim {
 }
 
 /** What the author of a public detection rule says about it. See engine/windows/sigma */
-export interface SigmaRule { title: string; id: string; author: string; level: "high" | "critical"; link: string; attack_ids: string[]; innocent: string[] }
+export interface SigmaRule { title: string; id: string; author: string; level: "medium" | "high" | "critical"; link: string; attack_ids: string[]; innocent: string[] }
 export interface SigmaUse { loaded: number; skipped: number; reasons: { text: string; count: number }[]; commit: string; problem: string; unchecked: number; left_out: number }
+
+/** Matches of rules of level medium. Not findings: no proof label, and they change nothing else. See engine/windows/weaker.py */
+export interface Weaker { loaded: number; skipped: number; problem: string; unchecked: number; found: number; leads: WeakLead[] }
+export interface WeakLead { rule: SigmaRule; host: string; count: number; events: string[]; lines: string[] }
 
 export interface Clock {
   source: Source; status: "reference" | "assumed" | "compared" | "corrected" | "estimated" | "not_verified";
@@ -92,6 +96,7 @@ export interface Case {
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
   sigma?: SigmaUse; // Windows event files
+  weaker?: Weaker; // Windows event files, not in cases stored before it was added
   chains?: { id: string; host: string; steps: ChainStep[]; left_out: number }[]; // Windows event files with Sysmon lines
   ml?: SecondOpinion; // absent in cases stored before ML was added
   // The browser gets the findings and the lines they need. All other lines come in pages. See engine/brief.py

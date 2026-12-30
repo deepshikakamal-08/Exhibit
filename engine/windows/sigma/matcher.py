@@ -383,12 +383,12 @@ class Condition:
 # ---------- the whole rule ----------
 
 class Rule:
-    def __init__(self, raw):
+    def __init__(self, raw, levels):
         if not isinstance(raw, dict) or "correlation" in raw:
             raise Unsupported("it is not a rule for single lines")
         if any(not isinstance(raw.get(k), str) or not raw[k] for k in ("title", "id", "author", "path")):
             raise Unsupported("it has no title, id, author or link")
-        if raw.get("level") not in ("high", "critical") or not isinstance(raw.get("tags", []), list):
+        if raw.get("level") not in levels or not isinstance(raw.get("tags", []), list):
             raise Unsupported("its level or tags cannot be read")
         self.title, self.id, self.author, self.path, self.level = (raw[k] for k in ("title", "id", "author", "path", "level"))
         self.link = ""  # set by load(), which knows the commit
@@ -442,5 +442,5 @@ class Rule:
         return self.category == "process_creation" and channel == SECURITY
 
 
-def compile_rule(raw):
-    return Rule(raw)
+def compile_rule(raw, levels=("high", "critical")):
+    return Rule(raw, levels)
