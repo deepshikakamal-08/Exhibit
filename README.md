@@ -2,7 +2,10 @@
 
 Exhibit A rebuilds what happened after a break-in from the logs, and shows what cannot be proven.
 
-Work in progress. All data is fake or synthetic.
+**Tested on public attack data:** Splunk BOTS v1, 8.5 million lines ([results](docs/BOTS.md)), and 389 public attack recordings ([results](docs/RECORDINGS.md)).
+The exam portal for the live test is our own fake website. Its people, marks and older activity are generated.
+
+![How Exhibit A works](docs/architecture.png)
 
 ## Run the fake exam portal (Windows, Python 3.12)
 ```powershell
