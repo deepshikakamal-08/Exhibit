@@ -11,7 +11,7 @@ from ..claims import count
 from ..claims import times as all_times
 from ..models import Claim, in_words
 from ..parsers.windows import base
-from . import logging_off
+from . import document, logging_off
 from .links import is_inside, log_name, logged, seconds
 from .patterns import account
 
@@ -77,6 +77,8 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         add("action", "No program was started right after a remote login. That does not show that none was.", review=False)
         add("impact", "No impact can be shown: no new account is recorded.", review=False)
     for x in chains:
+        if began := document.find(x, removals):
+            _document(add, x, *began, short)
         starts = [p.start for p in x.programs if p.start]
         n, began = len(x.programs) + x.left_out, f" {times(starts[:1])}" if x.programs[0].start else ", whose own start is not in the logs"
         add("action", f"{n} programs on {short[x.host]} are linked in one chain. It begins with {x.programs[0].name}{began}.", [a.lines for a in starts],
@@ -87,6 +89,18 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
     if network.confirmed:
         _connections(add, patterns, matches, network, short)
     return claims
+
+
+def _document(add, chain, office, started, short):
+    """The first card of a likely attack. The link between the two programs is only in the Sysmon log."""
+    line = next((e.object for e in office.start.lines if e.guid == office.key[1]), None) if office.start else None
+    name = document.named_in(line)
+    opened = f'was started{f' with the document "{name}"' if name else ""} on {short[chain.host]} {times([office.start])}' if office.start else f"ran on {short[chain.host]}. Its own start is not in the logs"
+    ran = [p.start for p in started]
+    add("entry", f"{office.name} {opened}{', and it' if office.start else '. It'} started {in_words(list(dict.fromkeys(p.name for p in started)))} {times(ran)}.",
+        [*([office.start.lines] if office.start else []), *(a.lines for a in ran)],
+        f"{'' if name else 'The logs do not name a document. ' if not office.start else 'The command line does not name a document. '}The logs do not show how the document reached this computer. "
+        "The programs are linked by the ID that Sysmon gives each one.", "document", most=1, review=False)
 
 
 def _match(add, m, short, logs_of):

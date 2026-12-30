@@ -19,7 +19,7 @@ export function Steps({ counts, compact }: { counts: Counts | null; compact?: bo
             {counts === null && <span className="mt-1 block text-lg text-soft">{what}</span>}
             {counts !== null && (
               <span className={`mt-1 block ${compact ? "text-base" : "text-xl"} ${counts[name] === undefined ? "text-soft" : ""}`}>
-                {counts[name] === undefined ? "Waiting" : <><b>{counts[name].toLocaleString("en-IN")}</b> {unit}</>}
+                {counts[name] === undefined ? "Waiting" : <><b>{counts[name].toLocaleString("en-IN")}</b> {counts[name] === 1 ? unit.replace("s ", " ") : unit}</>}
               </span>
             )}
           </span>

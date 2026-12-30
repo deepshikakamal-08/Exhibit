@@ -43,7 +43,7 @@ def main(arguments):
             raise CaseError("--computer is for Splunk exports only.")
         for step, value in cases.create_from_exports(paths, computer, short=True) if any(exports) else cases.create_steps(_read(paths), short=True, most=c.IMPORT_FILE_BYTES):
             if step != "case":
-                print(f"{time.perf_counter() - start:7.1f} s  {value:,} {NAMES[step]}", flush=True)
+                print(f"{time.perf_counter() - start:7.1f} s  {value:,} {NAMES[step].replace('s ', ' ', 1) if value == 1 else NAMES[step]}", flush=True)
     except (CaseError, OSError) as problem:
         print(f"Not imported: {problem}", file=sys.stderr)
         return 1

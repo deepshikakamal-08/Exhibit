@@ -32,6 +32,7 @@
 - 389 public attack recordings, run by the team in a separate Linux workspace: results in docs/RECORDINGS.md. The fair number is 138 of 277 unseen recordings,
   scored once on f83651f with everything up to remote service control. It counts leads, not explained attacks, and not each rule on its own. Always say it with its limits:
   false alarms on normal Windows computers were not measured. All of these recordings are development files now
+- "How they got in" from the chain of a likely attack (Office program, document, what it started): DONE, tests in tests/test_document.py. The rule was written after we had seen BOTS
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -66,7 +67,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging|services|recovery|ransom in Windows files), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging|services|recovery|ransom|document in Windows files), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -119,6 +120,7 @@
   (`STARTS_EVERYTHING`) are followed only if an ordinary program started them. "Link not recorded" is said where a link is not written.
 - `parsers/logging_changes.py` knows single lines, `windows/logging_off.py` joins them. A command (4688, Sysmon 1) never shows that it worked, so it does not raise a label.
   Topic logging is always `review`, has its own section below the assessment, and is never said to be the cause of a gap.
+- `windows/document.py`: the first card, when the chain of a likely attack begins with an Office program that started a command or script program
 - `patterns.py` `many_files()`: one program changes 100 user files in 60 seconds. Only "needs review", a first file sync looks the same.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.
