@@ -11,7 +11,7 @@ from ..claims import count
 from ..claims import times as all_times
 from ..models import Claim, in_words
 from ..parsers.windows import base
-from .links import log_name, seconds
+from .links import is_inside, log_name, logged, seconds
 from .patterns import account
 
 
@@ -21,9 +21,14 @@ class RuleClaim(Claim):
     rule: dict = field(default_factory=dict)
 
 
+@dataclass
+class Moment:
+    when: object
+
+
 def times(group):
-    """One time per second, because many lines here share one."""
-    return all_times(list({a.when.replace(microsecond=0): a for a in group}.values()))
+    """As logged. One time per second, because many lines here share one."""
+    return all_times([Moment(t) for t in sorted({logged(a).replace(microsecond=0) for a in group})])
 
 
 def build(stories, waves, patterns, matches, actions, gaps, network, short, checked):
@@ -151,10 +156,22 @@ def _connections(add, patterns, matches, network, short):
         both = [[e, network.confirmed[e.id]] for e in lines if e.id in network.confirmed]
         alone = [[e] for e in lines if e.id not in network.confirmed]
         for items, more, why in ((both, "", "The computer and the firewall both recorded them: same addresses, same ports, close in time."),
-                                 (alone, " more" if both else "", "Only the computer recorded them. The firewall does not see connections inside one network.")):
+                                 (alone, " more" if both else "", _only_here([x[0] for x in alone]))):
             if items:
                 add("action", f"{programs[key]} on {short[key[0]]} opened {len(items):,}{more} connection{'' if len(items) == 1 else 's'} "
                               f"to {_names_of(x[0].dst_ip for x in items)} {times([x[0] for x in items])}.", items, why, "connections")
+
+
+def _only_here(lines):
+    """Only what is known: no line was found, and whether the addresses are inside or outside."""
+    outside = sum(not (is_inside(e.src_ip) and is_inside(e.dst_ip)) for e in lines)
+    inside = len(lines) - outside
+    said = ["Only the computer recorded them. The firewall log in this case holds no line with the same addresses and ports close in time."]
+    if outside:
+        said.append(f"{f'{outside:,} of them went' if inside else 'They went'} to or came from an outside address, and the log does not show why the firewall has no line.")
+    if inside:
+        said.append(f"{f'{inside:,} of them stayed' if outside else 'They stayed'} inside one network or between private ones. Such traffic often never reaches a firewall.")
+    return " ".join(said)
 
 
 def _names_of(values):

@@ -51,6 +51,11 @@ def seconds(a, b):
     return (b.when - a.when).total_seconds()
 
 
+def logged(x):
+    """The time as the log has it. `when` may be moved to compare computers whose clocks differ, but nothing shown ever is."""
+    return x.when - timedelta(seconds=(x.lines[0] if isinstance(x, Action) else x).clock_fix_s)
+
+
 class Network:
     """All connection lines, by their two ends. Ends that many computers share, such as ::1, say nothing between computers."""
 
@@ -95,6 +100,12 @@ def is_single(ip):
     """An address that belongs to one computer only."""
     address = ipaddress.ip_address(ip)
     return not (address.is_loopback or address.is_multicast or address.is_unspecified or ip == "255.255.255.255")
+
+
+def is_inside(ip):
+    """An address of a private network, of the computer itself or for many receivers. All others are outside."""
+    address = ipaddress.ip_address(ip)
+    return address.is_private or address.is_link_local or address.is_multicast
 
 
 def same_program(events):
@@ -151,8 +162,9 @@ def _clock_pairs(events, network):
 
 
 def correct_clocks(events, lines_by_host, short):
-    """Compares the computers' clocks and fixes the times in place. The computer with the most shared connections is the reference.
-    Returns (clock report, computers whose clock was checked)."""
+    """Compares the computers' clocks. The computer with the most shared connections is the one the others are compared with.
+    Its own clock is unproven, so the times are only put on one scale inside the engine, to link lines. logged() gives them back for the screen.
+    Returns (clock report, computers whose clock was compared)."""
     pairs = _clock_pairs(events, Network(events))
     total = {h: sum(len(p) for hosts, p in pairs.items() if h in hosts) for h in lines_by_host}
     reference = max(sorted(total), key=lambda h: (total[h], lines_by_host[h]))
@@ -174,16 +186,20 @@ def correct_clocks(events, lines_by_host, short):
     report = []
     for host in sorted(lines_by_host, key=lambda h: (h != reference, short[h])):
         clock = {"source": "network", "host": short[host], "status": "reference", "clock_fix_s": 0, "pairs": None,
-                 "note": f"{short[host]}: the clocks of the other computers are compared with this one. Its own error is unknown."}
+                 "note": f"{short[host]}: the clocks of the others are compared with this one. Its own error is unknown."}
         if host != reference and host in ahead:
             off = ahead[host]
-            says = f"{abs(off)} seconds {'slow' if off < 0 else 'fast'} compared with" if off else "agrees to the second with"
-            clock.update(status="corrected", clock_fix_s=-off, pairs=count[host],
-                         note=f"{short[host]}: its clock {'is ' if off else ''}{says} {short[reference]}. Middle value of {count[host]} connections both sides recorded.")
+            says = f"is {abs(off)} seconds {'behind' if off < 0 else 'ahead of'}" if off else "agrees to the second with"
+            which = " It is not known which of the two is right, so the times stay as logged." if off else ""
+            clock.update(status="compared", ahead_s=off, pairs=count[host],
+                         note=f"{short[host]}: its clock {says} that of {short[reference]}. Middle value of {count[host]:,} connections both sides recorded.{which}")
         elif host != reference:
-            n = max((len(p) for hosts, p in pairs.items() if host in hosts), default=0)
-            clock.update(status="not_verified", pairs=n, note=f"{short[host]}: clock not verified. Only {n} connections are also in the log of a checked "
-                                                              f"computer, {c.MIN_PAIRS} needed. Its times are left as logged.")
+            n, other = max(((len(p), b if a == host else a) for (a, b), p in pairs.items() if host in (a, b)), default=(0, None))
+            shared = "1 connection is" if n == 1 else f"{n} connections are"
+            why = "No connection in its log is also in the log of another computer." if not n else \
+                f"Only {shared} also in the log of {short[other]}, and {c.MIN_PAIRS} are needed." if n < c.MIN_PAIRS else \
+                f"{shared} also in the log of {short[other]}, but the clock of that computer could not be checked either."
+            clock.update(status="not_verified", pairs=n, note=f"{short[host]}: clock not verified. {why} Its times are left as logged.")
         report.append(clock)
     return report, checked
 

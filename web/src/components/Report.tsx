@@ -53,7 +53,7 @@ function Paper({ r, current, ...links }: Links & { r: WrittenReport; current: Ca
 
       <Part n={1} title="Summary"><ul className="space-y-4">{r.sections.summary.map((x) => <Line key={x.id} line={x} mixed={mixed} />)}</ul></Part>
 
-      <Part n={2} title="Timeline" note={`Always written by fixed rules. Times are corrected where ${windows ? "the clocks of the computers could be compared" : "the firewall clock could be checked"}.`}>
+      <Part n={2} title="Timeline" note={`Always written by fixed rules. ${windows ? "Each time is as the computer logged it" : "Times are corrected where the firewall clock could be checked"}.`}>
         {r.timeline.length === 0 ? <p className="text-lg">No unusual activity to list.</p> : (
           <ul className="border-t border-rule">
             {r.timeline.map((row, i) => (

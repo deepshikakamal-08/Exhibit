@@ -100,3 +100,15 @@ Two weak points showed up here, also not fixed:
 - One old, well-known ransomware on one computer, by a rule made for ransomware. It says nothing about other attacks
 - The rule needs Sysmon events about files (2, 11, 23 or 26) or event 4663. Without them it sees nothing
 - The first run of a file sync, or a backup that is played back, gives the same finding. That is why it is only ever "needs review"
+
+---
+
+# Changes after the test
+Everything above is the result of the one run with frozen code, and stays as it was. BOTS v1 is development data now, so nothing below is a test on unseen data.
+
+## Three mistakes fixed (30 December)
+- **Missing firewall lines.** The screen no longer says that the firewall cannot see the traffic. It says that the firewall log holds no matching line, how many of
+  the addresses are outside, and that the log does not show why
+- **Times are never moved to fit another computer.** The difference between two clocks is shown, and used inside the engine to link lines, but every time on the screen is the time in the log.
+  For the firewall only the time zone is taken out, because its lines name none
+- **The clock note** now names the other computer, and says so when that computer could not be checked either

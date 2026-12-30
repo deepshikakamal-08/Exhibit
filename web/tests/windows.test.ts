@@ -9,7 +9,7 @@ const clock = (host: string, status: Clock["status"]) => ({ source: "network", h
 const make = (...clocks: object[]) => ({ kind: "windows", clocks }) as unknown as Case;
 
 test("the clock sentence counts only the computers that were really checked", () => {
-  assert.equal(clockLine(make(clock("A", "reference"), clock("B", "corrected"), clock("C", "not_verified"))), "Clocks of 1 of 2 other computers checked against A");
+  assert.equal(clockLine(make(clock("A", "reference"), clock("B", "compared"), clock("C", "not_verified"))), "Clocks of 1 of 2 other computers compared with A");
   assert.match(clockLine(make(clock("A", "reference"))), /Only one computer/);
 });
 

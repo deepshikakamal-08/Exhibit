@@ -207,14 +207,13 @@ def test_a_match_beside_a_gap_is_one_event(use):
     assert len(ids) == len(set(ids)) and len(r["gaps"]) == 1
 
 
-def test_the_clock_of_a_match_is_corrected_too(use):
+def test_the_time_of_a_match_stays_as_logged_too(use):
     use(KEY)
     log = story(fast={B: 100})
     log.add(B, SYSMON, 13, 14, Image=r"C:\Tools\setup.exe", ProcessId=4000, TargetObject="\\Run\\")
     r = run(log)
-    fixes = {x["host"]: x["clock_fix_s"] for x in r["clocks"]}
     e = next(e for e in r["events"] if e["id"] == found(r)[0]["evidence"][0])
-    assert e["clock_fix_s"] == fixes["SRV-B"]
+    assert e["clock_fix_s"] == 0 and e["time_utc"].startswith("2026-03-02T10:01:54")
 
 
 # ---------- what the screen must know ----------

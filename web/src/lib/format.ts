@@ -46,8 +46,8 @@ export function clockLine(current: Case): string {
   if (current.kind !== "windows") return clockSentence(current.clocks.find((c) => c.source === "network"));
   const others = current.clocks.filter((c) => c.status !== "reference");
   if (!others.length) return "Only one computer in this file, so there was no second clock to check";
-  const checked = others.filter((c) => c.status === "corrected").length;
-  return `Clocks of ${checked} of ${plural(others.length, others.every((c) => c.host?.startsWith("firewall ")) ? "firewall" : "other computer")} checked against ${current.clocks.find((c) => c.status === "reference")?.host}`;
+  const checked = others.filter((c) => c.status === "compared").length;
+  return `Clocks of ${checked} of ${plural(others.length, others.every((c) => c.host?.startsWith("firewall ")) ? "firewall" : "other computer")} compared with ${current.clocks.find((c) => c.status === "reference")?.host}`;
 }
 
 /** The firewall clock in one sentence, from real values only. */

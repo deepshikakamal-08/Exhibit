@@ -44,7 +44,7 @@ export function Timeline({ current, onOpen }: { current: Case; onOpen: (s: Selec
     <p className="[overflow-wrap:anywhere]"><b>{title}</b> <span className="font-mono">{list.join(", ")}</span></p>
   );
   return (
-    <Section title="Timeline" intro="In corrected time. Choose a line to see it in full.">
+    <Section title="Timeline" intro={`${current.kind === "windows" ? "Each time is as the computer logged it" : "In corrected time"}. Choose a line to see it in full.`}>
       <form onSubmit={submit} role="search" className="mb-4">
         <label htmlFor="search" className="text-lg font-bold">Search the log lines</label>
         <div className="mt-1 flex flex-wrap gap-3">

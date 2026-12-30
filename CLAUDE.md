@@ -101,6 +101,8 @@
   The licence (DRL 1.1) needs title, id, author and link on screen and in NOTICE. Show links as plain text.
 - `parsers/splunk.py` reads exports as a stream and guards against archives that unpack to a huge size. `windows/exports.py` chooses and counts lines: every line of
   every file is counted once. `windows/firewall.py` works out the firewall's time zone and clock error, then matches lines by both addresses and both ports.
+  Computer clocks are only compared (`ahead_s`, status "compared"). `when` is put on one scale inside the engine to link lines, `links.logged()` gives the logged time back,
+  and only that is shown. Never show a time that was moved to fit another computer. A missing firewall line has no known reason, say only whether the address is outside.
   Exports are never copied, only hashed (`not_copied`). Event ids are `win-N` for a computer's lines and `fw-N` for firewall lines. Filters and limits go into the assessment.
 - `patterns.py` `many_files()`: one program changes 100 user files in 60 seconds. Only "needs review", a first file sync looks the same.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims

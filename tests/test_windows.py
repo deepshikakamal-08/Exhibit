@@ -178,11 +178,52 @@ def test_the_order_of_the_lines_does_not_matter():
 @pytest.mark.parametrize("fast", [300, -45])
 def test_the_clocks_of_two_computers_are_compared(fast):
     r = run(story(fast={A: fast}))
-    fixes = {x["host"]: x["clock_fix_s"] for x in r["clocks"]}
-    assert abs(fixes["SRV-B"] - fixes["PC-A"]) == abs(fast)
-    both = [e["time_utc"] for e in r["events"] if e["port"] == 50001]
-    assert len(both) == 2 and both[0] == both[1]
+    other = next(x for x in r["clocks"] if x["status"] == "compared")
+    assert abs(other["ahead_s"]) == abs(fast) and "not known which" in other["note"] and other["clock_fix_s"] == 0
+    both = [datetime.fromisoformat(e["time_utc"]) for e in r["events"] if e["port"] == 50001]
+    assert len(both) == 2 and abs((both[0] - both[1]).total_seconds()) == abs(fast)
+    assert not any(e["clock_fix_s"] for e in r["events"])
     assert claim(r, "The connection was opened on PC-A")["status"] == "single_source"  # only one log of PC-A holds it
+
+
+@pytest.mark.parametrize("fast", [{A: 300}, {B: 300}, {A: -45}])
+def test_no_time_is_ever_moved_to_fit_another_computer(fast):
+    """The clock of the other computer is unproven too, so a time on the screen is always the time in the log."""
+    log = story(fast=fast)
+    r = run(log)
+    logged = {e["id"]: e["time_utc"] for e in r["events"]}
+    for n, row in enumerate(log.rows, 1):
+        exact = datetime.fromisoformat(row["EventTime"]) - timedelta(hours=2)
+        assert logged[f"win-{n}"][:19] == exact.isoformat()
+    second = 10 + fast.get(B, 0)
+    at = (START + timedelta(seconds=second)).astimezone(config.LOCAL_ZONE)
+    assert f"{at:%H:%M:%S} IST" in claim(r, "mira logged in to SRV-B")["text"]
+    assert [e["time_utc"] for e in r["events"]] == sorted(e["time_utc"] for e in r["events"])
+    assert claim(r, "The login came from 10.0.0.11")["status"] == "corroborated"  # the lines are still linked
+
+
+def test_the_clock_note_never_contradicts_itself():
+    """Three pairs with a computer that is itself unchecked are not "only 3, 3 needed"."""
+    far, log = "SRV-C.lab.example", Log()
+    IP[far] = "10.0.0.33"
+    for i in range(6):
+        log.connection(i, 50000 + i)
+    lone, other = "SRV-E.lab.example", "SRV-F.lab.example"
+    IP[lone], IP[other] = "10.0.0.44", "10.0.0.55"
+    for i in range(3):
+        log.connection(30 + i, 52000 + i, src=lone, dst=other, hosts=(lone, other))
+    log.connection(40, 53000, src=A, dst=far, hosts=(A, far))
+    notes = {x["host"]: x["note"] for x in run(log)["clocks"]}
+    for x in (far, lone, other):
+        del IP[x]
+    assert "Only 1 connection is" in notes["SRV-C"] and "3 are needed" in notes["SRV-C"]
+    assert "Only" not in notes["SRV-E"] and "3 connections" in notes["SRV-E"] and "SRV-F" in notes["SRV-E"] and "could not be checked either" in notes["SRV-E"]
+
+
+def test_a_computer_that_shares_no_connection_says_so():
+    log = story()
+    log.add("SRV-C.lab.example", "Security", 4720, 5, SubjectUserName="x", TargetUserName="y")
+    assert "No connection" in next(x["note"] for x in run(log)["clocks"] if x["host"] == "SRV-C")
 
 
 def test_too_few_shared_connections_leave_the_clock_unchecked():

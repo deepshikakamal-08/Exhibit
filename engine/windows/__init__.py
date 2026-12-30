@@ -98,6 +98,7 @@ def _investigate(name, found, checker, exports=None):
         exports.firewall = []
     for i, e in enumerate(events):
         events[i] = _shown(e, short, e.id in raw_wanted)
+    events.sort(key=lambda d: (d["time_utc"], d["line"]))
     result["events"] = events
     yield "result", result
 
@@ -113,8 +114,11 @@ def _seen_by_firewall(events, network):
     if not any(e.id.startswith("fw-") for e in events):
         return []
     own = [e for e in firewall.complete(events) if not e.id.startswith("fw-")]
-    return [f"The firewall also recorded {sum(e.id in network.confirmed for e in own):,} of {len(own):,} connections of the computers: both addresses, both ports, and at most "
-            f"{c.FIREWALL_MATCH_S} seconds apart. Connections inside one network do not pass a firewall, so the others are not evidence gaps."]
+    left = [e for e in own if e.id not in network.confirmed]
+    outside = sum(not (links.is_inside(e.src_ip) and links.is_inside(e.dst_ip)) for e in left)
+    return [f"The firewall log also holds {len(own) - len(left):,} of {len(own):,} connections of the computers: both addresses, both ports, and at most "
+            f"{c.FIREWALL_MATCH_S} seconds apart. The others: {outside:,} with an outside address and {len(left) - outside:,} without. The logs do not show why the firewall has no line about them, "
+            "so they are not counted as evidence gaps."]
 
 
 def _length(span):
@@ -129,6 +133,7 @@ def _words(e):
 
 
 def _shown(e, short, whole):
+    e.when, e.clock_fix_s = links.logged(e), 0
     d = e.report()
     d["log"] = f"{short[e.host]}, {links.log_name(e.channel)}"
     if not whole and len(e.raw) > c.WINDOWS_RAW_CHARS:
@@ -263,8 +268,8 @@ def show_actions(actions, network, gaps, short):
         if len(left) > 1:
             used.update(e.id for e in left)
             rows.append((links.Action("connection", left[0].host, None, left[0].when, left), left, f"Connection {left[0].object}"))
-    rows.sort(key=lambda r: (r[0].when, r[0].first.line))
-    return [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(a.when), "result": a.login_result, "events": [e.id for e in lines],
+    rows.sort(key=lambda r: (links.logged(r[0]), r[0].first.line))
+    return [{"id": f"action-{n}", "kind": a.kind, "user": a.user, "time_utc": iso(links.logged(a)), "result": a.login_result, "events": [e.id for e in lines],
              "gaps": [], "network_by_time_only": False, "verdict": a.verdict, "text": what} for n, (a, lines, what) in enumerate(rows, 1)]
 
 

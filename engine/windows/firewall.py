@@ -40,15 +40,16 @@ def correct_clocks(firewall, events):
         zone = round(off / 900) * 900 if clear else 0
         error = round(off - zone) if clear else 0
         for e in lines:
-            e.when -= timedelta(seconds=zone + error + e.seconds)
+            e.when -= timedelta(seconds=zone + error + e.seconds)  # the error only for linking. links.logged() gives it back
             e.clock_fix_s = -error
-        clock = {"source": "network", "host": device, "clock_fix_s": -error, "pairs": len(best) if clear else len(ahead), "zone_s": zone if clear else None}
+        clock = {"source": "network", "host": device, "clock_fix_s": 0, "ahead_s": error if clear else None, "pairs": len(best) if clear else len(ahead), "zone_s": zone if clear else None}
         if clear:
             checked.add(device)
             sign, minutes = "-" if zone < 0 else "+", abs(zone) // 60
-            says = f"{abs(error)} seconds {'fast' if error > 0 else 'slow'}" if error else "no clock error"
-            clock.update(status="corrected", note=f"{device}: time zone UTC{sign}{minutes // 60:02d}:{minutes % 60:02d}, and {says} beside that. Middle value of {len(best):,} "
-                                                  f"connections that the firewall and a computer both recorded once. {len(ahead) - len(best):,} other pairs did not fit.")
+            says = f"its clock is {abs(error)} seconds {'ahead of' if error > 0 else 'behind'} the computers beside that" if error else "no difference to the computers beside that"
+            which = " It is not known which is right, so only the time zone is taken out of its times." if error else ""
+            clock.update(status="compared", note=f"{device}: time zone UTC{sign}{minutes // 60:02d}:{minutes % 60:02d}, and {says}. Middle value of {len(best):,} "
+                                                  f"connections that the firewall and a computer both recorded once. {len(ahead) - len(best):,} other pairs did not fit.{which}")
         else:
             clock.update(status="not_verified", note=f"{device}: its lines have no time zone, and {len(ahead):,} connections also recorded by a computer do not show one clearly. "
                                                      "Its times are read as UTC, which may be wrong, and its lines are not matched with others.")

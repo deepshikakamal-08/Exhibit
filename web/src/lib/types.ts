@@ -33,8 +33,9 @@ export interface SigmaRule { title: string; id: string; author: string; level: "
 export interface SigmaUse { loaded: number; skipped: number; reasons: { text: string; count: number }[]; commit: string; problem: string; unchecked: number; left_out: number }
 
 export interface Clock {
-  source: Source; status: "reference" | "assumed" | "corrected" | "estimated" | "not_verified";
+  source: Source; status: "reference" | "assumed" | "compared" | "corrected" | "estimated" | "not_verified";
   clock_fix_s: number; pairs: number | null; matches?: number; note: string;
+  ahead_s?: number | null; // compared: the difference to the reference. No time was moved
   host?: string; // Windows event files: one clock for each computer
 }
 
