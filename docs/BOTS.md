@@ -123,7 +123,7 @@ The longest has **26 programs**, and all 25 links between them are written in th
 | 16:43:21 | Word starts `cmd.exe`, which starts `wscript.exe`. It opens connections to 37.187.37.150 and 92.222.104.182 |
 | 16:48:21 | `wscript.exe` starts `cmd.exe`, which starts `121214.tmp`. That starts itself again |
 | 16:48:41 | `121214.tmp` starts `osk.exe`, and a `cmd.exe` that stops `121214.tmp` |
-| 16:48:50 to 16:49:11 | `osk.exe` starts itself again, once directly and once through `explorer.exe` and `AdapterTroubleshooter.exe` |
+| 16:48:50 to 16:49:11 | `osk.exe` starts itself again, twice directly and once through `explorer.exe` and `AdapterTroubleshooter.exe` |
 | 16:49:23 | The last `osk.exe` starts `vssadmin.exe`, `WMIC.exe` and twice `bcdedit.exe`. It is also the one that changed 937 user files and opened 48,197 connections |
 | 17:15:11 | It starts a browser, `notepad.exe` and `wscript.exe`, then a `cmd.exe` that stops `osk.exe` |
 
