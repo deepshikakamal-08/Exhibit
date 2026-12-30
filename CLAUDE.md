@@ -18,18 +18,20 @@
 - Windows event files (public dataset, several computers): DONE, tests in tests/test_windows.py, results in docs/PUBLIC_DATA.md. The final file was
   run once: 1 of 4 techniques found, on 3 of 3 computers, but linked to the wrong login of the same account. That file is a development file now
 - Windows rules for spraying, Kerberoasting and share discovery: DONE, merged to main, tests in tests/test_windows_rules.py.
-  Code frozen in 7340a28. Two unseen files, run once by the team in a separate Linux workspace: 0 of 2 found (docs/PUBLIC_DATA.md). On this laptop Windows Defender blocks them. Never claim a better result on unseen data
-- Public Sigma rules for Windows event files: DONE, 1,158 of 1,232 loaded, tests in tests/test_sigma.py and tests/test_sigma_findings.py, results in docs/SIGMA.md.
-  Not tried on unseen data
+  Code frozen in 7340a28. Two unseen files, run once by the team in a separate Linux workspace: 0 of 2 found (docs/PUBLIC_DATA.md). On this laptop Windows Defender blocks them. That was before the Sigma rules
+- Public Sigma rules for Windows event files: DONE, 1,158 of 1,232 loaded, tests in tests/test_sigma.py and tests/test_sigma_findings.py, results in docs/SIGMA.md
 - Splunk exports (Sysmon and FortiGate) in the import command: DONE, tests in tests/test_splunk.py, tests/test_firewall.py and tests/test_many_files.py.
   Run once on BOTS v1 with code frozen in 98463e5, results and known mistakes in docs/BOTS.md. We knew it was ransomware. That file is a development file now
 - Three mistakes from the BOTS test fixed (reason for missing firewall lines, moved clocks, clock note): DONE, merged to main
 - Chain of programs (Sysmon ProcessGuid, or a file that was written and then run): DONE, tests in tests/test_chains.py. On BOTS v1, a development file now: 26 steps
-- Logging switched off, cleared or moved (service, command-line logging, audit policy, log, log file): DONE, tests in tests/test_logging_off.py. Not tried on unseen data.
+- Logging switched off, cleared or moved (service, command-line logging, audit policy, log, log file): DONE, tests in tests/test_logging_off.py.
   Misses commands that are disguised. System 104, and 7040 without its fields, are only understood in English
 - Remote service control (svcctl over IPC$ from another computer, event 5145): DONE, tests in tests/test_service_control.py. Only "needs review". Computer accounts are left out
 - Ransomware pattern (ways to restore removed, and many user files changed, together "Likely attack"): DONE, tests in tests/test_ransom.py.
   Added after the BOTS run, so BOTS is no test of it. Never say that files were encrypted, the logs show names only
+- 389 public attack recordings, run by the team in a separate Linux workspace: results in docs/RECORDINGS.md. The fair number is 138 of 277 unseen recordings,
+  scored once on f83651f with everything up to remote service control. It counts leads, not explained attacks, and not each rule on its own. Always say it with its limits:
+  false alarms on normal Windows computers were not measured. All of these recordings are development files now
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
