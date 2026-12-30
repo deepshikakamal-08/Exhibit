@@ -152,3 +152,10 @@ The longest has **26 programs**, and all 25 links between them are written in th
 - Still not proven: whether the commands worked, and whether the files were encrypted. The logs show names, not contents. "Data Encrypted for Impact" is only ATT&CK's name for T1486
 - Known mistakes it can make: backup software that removes old copies while it restores files would be called a likely attack. Disguised commands, and programs that
   remove the copies without a command, are missed
+
+## How it began, and "Challenge this", added later the same morning (30 December)
+**Not a test result either.** Both were written after we had seen this file.
+- "How they got in" now says: `WINWORD.EXE` was started with the document "Miranda_Tate_unveiled.dotm" at 16:43:12 UTC and started `cmd.exe` at 16:43:21 UTC. Single source.
+  How the document reached the computer is not in these logs
+- "Challenge this" on the ransomware finding: backup software, a file sync and an administrator's clean-up are all "less likely", and none is ruled out
+- 6 weaker leads from Sigma rules of level medium. They change nothing else
