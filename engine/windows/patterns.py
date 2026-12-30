@@ -1,9 +1,10 @@
-"""Four patterns that only show when many lines are read together. The limits and their reasons are in config.py.
+"""Five patterns that only show when many lines are read together. The limits and their reasons are in config.py.
 
   spraying  one source fails on many accounts, with few tries on each (ATT&CK T1110.003)
   tickets   one account asks for weakly encrypted tickets of several service accounts (T1558.003, Kerberoasting)
   shares    one account opens shares on several computers (T1135)
   files     one program changes very many user files quickly (T1486)
+  services  one account asks another computer for its service control over the network
 Backups, file syncs, monitoring tools and servers with old saved passwords do the same, so all of them are only for review.
 The IDs were checked on attack.mitre.org on 30 December 2026.
 """
@@ -20,12 +21,13 @@ RIGHT_PASSWORD = {0xC0000071, 0xC0000224, 0xC0000193, 0xC0000072, 0xC000006F, 0x
 WEAK = 0x17                              # RC4, which is quick to guess offline
 EVERY_LOGIN = {"SYSVOL", "NETLOGON", "PRINT$"}  # Windows opens these by itself
 USER_FILE = re.compile(r"^(\\\\\?\\)?([a-z]:|\\device\\harddiskvolume\d+)\\(users|documents and settings)\\[^\\]+\\(?!appdata\\|local settings\\|application data\\)", re.IGNORECASE)
+SERVICE_CONTROL = "svcctl"               # the pipe behind services on another computer
 LIST_SHARES = "srvsvc"                   # the pipe behind "show me your shares". IPC$ alone serves many other things
 
 
 @dataclass
 class Pattern:
-    kind: str           # spraying | tickets | shares | files
+    kind: str           # spraying | tickets | shares | files | services
     user: str | None    # who, for tickets and shares
     source: str | None  # the computer or address behind it, if one is known. For files the program
     group: list         # actions in time order
@@ -46,7 +48,7 @@ def is_person(user):
 
 def find(actions, network):
     known = [a for a in actions if is_person(a.user)]
-    return [*_spraying(known), *_tickets(known), *_shares(known, network)]
+    return [*_spraying(known), *_tickets(known), *_shares(known, network), *_services(known, network)]
 
 
 def _by(actions, key):
@@ -126,6 +128,14 @@ def _shares(actions, network):
     for group in _by(opened, lambda a: account(a.user)).values():
         if found := _many_different(group, lambda a: a.host, c.SHARE_COMPUTERS, c.SHARE_WINDOW_S):
             yield Pattern("shares", found[0].user, _one_source(found), found)
+
+
+def _services(actions, network):
+    """Pipe svcctl over the share IPC$. Administrators and management tools use it all day, so it says little on its own."""
+    asked = [a for a in actions if a.kind == "share" and (a.first.object or "").upper() == "IPC$" and a.ip and is_single(a.ip)
+             and a.ip not in network.addresses.get(a.host, set()) and any((e.detail or "").lower().lstrip("\\") == SERVICE_CONTROL for e in a.lines)]
+    for group in _by(asked, lambda a: (account(a.user), a.source)).values():
+        yield Pattern("services", group[0].user, _one_source(group), group)
 
 
 def many_files(events, actions):

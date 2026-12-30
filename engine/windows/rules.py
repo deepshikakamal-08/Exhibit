@@ -43,6 +43,7 @@ def find(actions, network, events=()):
     how = {"spraying": ("review", c.POINTS_SPRAYING, "One source failed on many accounts, with few tries on each"),
            "tickets": ("review", c.POINTS_TICKETS, "One account asked for weakly encrypted tickets of several services"),
            "shares": ("review", c.POINTS_SHARES, "One account opened shares on several computers"),
+           "services": ("review", c.POINTS_SERVICES, "Another computer asked for the service control of this one"),
            "files": ("review", c.POINTS_FILES, "One program changed very many user files in a short time")}
     for p in found:
         for a in p.group:

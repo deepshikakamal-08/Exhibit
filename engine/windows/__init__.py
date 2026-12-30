@@ -207,7 +207,8 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
             continue
         reasons.append({"spraying": f"Possible password spraying: {p.source} failed on {n:,} accounts, with few tries on each.",
                         "tickets": f"Possible Kerberoasting: {(p.user or '').partition('@')[0]} asked for weakly encrypted tickets of {n:,} service accounts.",
-                        "shares": f"{p.user} opened shares on {n:,} computers."}[p.kind])
+                        "shares": f"{p.user} opened shares on {n:,} computers.",
+                        "services": f"{p.user} asked for the service control of {short[p.group[0].host] if n == 1 else f'{n:,} computers'} from {p.source or 'another computer'}."}[p.kind])
     kinds = {p.kind for p in patterns}
     for s in stories:
         where = f"on {short[s.host]}"
@@ -229,6 +230,7 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
     elif stories or patterns:
         verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
         innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work",
+                    "services": "an administrator or a management tool at work",
                     "files": "a file sync, a backup that is played back or an archive being unpacked"}
         if kinds:
             note = f"It may be {' or '.join(innocent[k] for k in innocent if k in kinds)}. A person should check."
@@ -258,7 +260,7 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
 
 def counted(a, kind):
     """What a pattern counts: accounts, services or computers."""
-    return a.host if kind == "shares" else account(a.first.object if kind == "tickets" else a.user)
+    return a.host if kind in ("shares", "services") else account(a.first.object if kind == "tickets" else a.user)
 
 
 def show_actions(actions, network, gaps, short):
@@ -322,7 +324,7 @@ def limitations(report, zones, clocks, short):
         found.append(f"{count(len(report['bad_lines']), 'line')} could not be read.")
     return found + [
         "Only fixed rules look at these logs: a program right after a remote login, a new account, password guessing and spraying, Kerberoasting, shares opened on "
-        "several computers, one program changing very many user files, and logging that is switched off, cleared or moved. All look at short times, so the same done slowly is missed. Programs started by Windows itself for a remote user, "
+        "several computers, service control opened from another computer, one program changing very many user files, and logging that is switched off, cleared or moved. All look at short times, so the same done slowly is missed. Programs started by Windows itself for a remote user, "
         "such as a service, are missed.",
         "The Security log and the Sysmon log of one computer count as two logs, but whoever controls that computer controls both.",
         "Not every computer logs every kind of event, so a line missing from one log is not reported as a gap. Only skipped record numbers are.",

@@ -130,4 +130,6 @@ The longest has **26 programs**, and all 25 links between them are written in th
 - This part of the "Missed" list above is now covered: the story as one chain, with `121214.tmp` in it
 - The other three chains are the 6 script starts under `mms_mini.exe` and the Windows search, which we count as false alarms
 - Still missing: what the document was called and what the scripts did. The screen names programs only, and the full command is in the line
+- The new checks for logging that is switched off and for remote service control have nothing to work on here: no such command is among the 767 program starts
+  of all computers, and these logs hold no Security or System log
 - No link was made by "wrote a file, then it ran", because these logs hold no file-create events (Sysmon 11)

@@ -26,7 +26,8 @@
 - Three mistakes from the BOTS test fixed (reason for missing firewall lines, moved clocks, clock note): DONE, merged to main
 - Chain of programs (Sysmon ProcessGuid, or a file that was written and then run): DONE, tests in tests/test_chains.py. On BOTS v1, a development file now: 26 steps
 - Logging switched off, cleared or moved (service, command-line logging, audit policy, log, log file): DONE, tests in tests/test_logging_off.py. Not tried on unseen data.
-  Misses commands that are disguised, and event 1102, 4719 and 7040 are read only as Windows writes them in English collectors or with their codes
+  Misses commands that are disguised. System 104, and 7040 without its fields, are only understood in English
+- Remote service control (svcctl over IPC$ from another computer, event 5145): DONE, tests in tests/test_service_control.py. Only "needs review". Computer accounts are left out
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -61,7 +62,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging in Windows files), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging|services in Windows files), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -98,7 +99,7 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
-  Only guessing makes it "attack". `windows/patterns.py` holds spraying, Kerberoasting and share discovery (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
+  Only guessing makes it "attack". `windows/patterns.py` holds spraying, Kerberoasting, share discovery and remote service control (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
 - `windows/sigma/` holds the public rules (`rules.json`, made by `tests/get_sigma.py`) and a matcher without eval. It refuses what it does not know, with a reason.
   A test answers True, False or None (the log cannot say). Only True is a match. `windows/leads.py` groups and links the matches.
   Claims with topic sigma carry `rule` (title, id, author, level, link, attack_ids, innocent), are always `review`, have no ATT&CK ID of ours and their own section, never a card.

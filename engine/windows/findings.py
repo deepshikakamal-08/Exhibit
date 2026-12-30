@@ -59,7 +59,7 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
     for wave in waves:
         _guessing(add, wave, actions, short)
     for p in patterns:
-        {"spraying": _spraying, "tickets": _tickets, "shares": _shares, "files": _files}[p.kind](add, p, actions, short, logs_of)
+        {"spraying": _spraying, "tickets": _tickets, "shares": _shares, "services": _services, "files": _files}[p.kind](add, p, actions, short, logs_of)
     for s in stories:
         _entry(add, s, network, short, logs_of, checked)
         _work(add, s, short, logs_of)
@@ -227,6 +227,15 @@ def _shares(add, p, actions, short, logs_of):
         "Looking for shared folders looks like this. So do backups and administrators at work.", "shares")
     _came_from(add, p, "The share connections")
     add("impact", "Whether anything was copied from these shares. Opening a share does not show it.", proven=False)
+
+
+def _services(add, p, actions, short, logs_of):
+    hosts = list(dict.fromkeys(short[a.host] for a in p.group))
+    where = hosts[0] if len(hosts) == 1 else f"{len(hosts):,} computers ({_names_of(hosts)})"
+    add("action", f"{p.user} asked for the service control of {where} over the network {times(p.group)}.", [[e for e in a.lines if e.event_id == 5145] for a in p.group],
+        "With it, services on another computer are listed, started, stopped or created. Administrators and management tools use it every day.", "services", most=1)
+    _came_from(add, p, "The requests for service control")
+    add("action", "Whether a service was created, started or changed this way. The line shows the request, not what was done with it.", proven=False)
 
 
 def _entry(add, s, network, short, logs_of, checked):

@@ -74,7 +74,7 @@ export function LoggingOff({ current, ...shared }: Shared & { current: Case }) {
   const claims = loggingOff(current);
   if (!claims.length) return null;
   return (
-    <Section title="Changes to the logging itself" intro="Logs that were switched off, cleared or moved. No line shows that this is why other lines are missing.">
+    <Section title="Changes to the logging itself" intro="Logs that were switched off, cleared or moved, or commands to do so. No line shows that this is why other lines are missing.">
       <div className="grid items-start border-2 border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>

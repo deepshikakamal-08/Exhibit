@@ -76,6 +76,7 @@ POLICY_AGAIN_S = 60          # a group policy that is applied again takes a sett
 POINTS_LOGGING = 45
 CHAINS = 5                   # chains of programs that a case shows, the longest first
 CHAIN_STEPS = 40             # steps shown in one of them. The rest is counted
+POINTS_SERVICES = 45
 POINTS_FILES = 45
 POINTS_REMOTE_PROGRAM = 25
 POINTS_NEW_ACCOUNT = 35
