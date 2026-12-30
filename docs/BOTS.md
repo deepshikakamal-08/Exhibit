@@ -112,3 +112,22 @@ Everything above is the result of the one run with frozen code, and stays as it 
 - **Times are never moved to fit another computer.** The difference between two clocks is shown, and used inside the engine to link lines, but every time on the screen is the time in the log.
   For the firewall only the time zone is taken out, because its lines name none
 - **The clock note** now names the other computer, and says so when that computer could not be checked either
+
+## The chain of programs (30 December)
+Programs are now joined by the ID that Sysmon gives each one, or by a file that one program wrote and another ran. On we8105desk this gives 4 chains.
+The longest has **26 programs**, and all 25 links between them are written in the log:
+
+| Time (UTC) | Steps |
+|---|---|
+| 16:43:12 | Word starts, opened from the desktop |
+| 16:43:21 | Word starts `cmd.exe`, which starts `wscript.exe`. It opens connections to 37.187.37.150 and 92.222.104.182 |
+| 16:48:21 | `wscript.exe` starts `cmd.exe`, which starts `121214.tmp`. That starts itself again |
+| 16:48:41 | `121214.tmp` starts `osk.exe`, and a `cmd.exe` that stops `121214.tmp` |
+| 16:48:50 to 16:49:11 | `osk.exe` starts itself again, once directly and once through `explorer.exe` and `AdapterTroubleshooter.exe` |
+| 16:49:23 | The last `osk.exe` starts `vssadmin.exe`, `WMIC.exe` and twice `bcdedit.exe`. It is also the one that changed 937 user files and opened 48,197 connections |
+| 17:15:11 | It starts a browser, `notepad.exe` and `wscript.exe`, then a `cmd.exe` that stops `osk.exe` |
+
+- This part of the "Missed" list above is now covered: the story as one chain, with `121214.tmp` in it
+- The other three chains are the 6 script starts under `mms_mini.exe` and the Windows search, which we count as false alarms
+- Still missing: what the document was called and what the scripts did. The screen names programs only, and the full command is in the line
+- No link was made by "wrote a file, then it ran", because these logs hold no file-create events (Sysmon 11)

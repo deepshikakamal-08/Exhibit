@@ -23,6 +23,8 @@
   Not tried on unseen data
 - Splunk exports (Sysmon and FortiGate) in the import command: DONE, tests in tests/test_splunk.py, tests/test_firewall.py and tests/test_many_files.py.
   Run once on BOTS v1 with code frozen in 98463e5, results and known mistakes in docs/BOTS.md. We knew it was ransomware. That file is a development file now
+- Three mistakes from the BOTS test fixed (reason for missing firewall lines, moved clocks, clock note): DONE, merged to main
+- Chain of programs (Sysmon ProcessGuid, or a file that was written and then run): DONE, tests in tests/test_chains.py. On BOTS v1, a development file now: 26 steps
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
