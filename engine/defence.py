@@ -18,6 +18,8 @@ NAMES = ("New device", "Typing mistakes", "Forgotten password", "Shared address"
          "Logging failure", "Normal work", "Exam work", "Repeated clicks", "Late work")
 STATES = ("fits", "weakened", "ruled_out")
 MAX_LINES = 8
+END = {"fits": " Nothing in these logs rules it out.", "weakened": " That makes it less likely, but does not rule it out.",
+       "ruled_out": " If these lines are genuine, this cannot be the explanation."}  # how far the logs go
 
 
 def challenge(claims, subjects, actions, gaps, touched, lost):
@@ -84,8 +86,7 @@ def _explanations(logs, claim, kind, group):
 
 def _say(name, state, why, actions=(), settle="", sources=("auth", "process", "file", "network")):
     """The last sentence always says how far the logs go. actions: whose lines to cite, one line for each."""
-    end = {"fits": " Nothing in these logs rules it out.", "weakened": " That makes it less likely, but does not rule it out.",
-           "ruled_out": " If these lines are genuine, this cannot be the explanation."}[state]
+    end = END[state]
     actions = list(actions)
     listed = ""
     if len(actions) > MAX_LINES:

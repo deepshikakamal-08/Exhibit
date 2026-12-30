@@ -7,6 +7,7 @@
   exports.py          Splunk exports: Sysmon lines, and firewall lines beside them
   firewall.py         time zone and clock error of the firewall, and which of its lines is about which connection
   weaker.py           lines that match a public rule of level medium. A list of its own, no finding
+  innocent.py         innocent explanations for the ransomware finding ("Challenge this")
   ransom.py           commands that remove ways to restore files, and whether many files were changed close to them
   logging_off.py      logging that was switched off, cleared or moved
   chains.py           programs that started each other, or ran a file that another one wrote
@@ -24,7 +25,7 @@ from ..claims import count
 from ..models import in_words, iso
 from ..parsers import windows as parser
 from . import chains as chain_steps
-from . import findings, firewall, leads, links, logging_off, ransom, rules, weaker
+from . import findings, firewall, innocent, leads, links, logging_off, ransom, rules, weaker
 from .exports import Exports
 from .patterns import account
 
@@ -79,9 +80,11 @@ def _investigate(name, found, checker, exports=None):
     weak = weaker.shown(checker.weaker, {e.id for e in events}, exports, short)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find((_words(e) for e in events), [(b.get("file", name), b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
+    challenges = innocent.challenge(claims, removals, chains)
     yield "claims", len(claims)
 
     raw_wanted = {i for x in claims for i in x.evidence} | {i for g in gaps for i in (g["after_event"], g["before_event"])}
+    raw_wanted |= {i for x in challenges for e in x["explanations"] for i in e["evidence"]}
     raw_wanted |= {i for x in weak["leads"] for i in x["events"]}
     raw_wanted |= {e.id for a in actions if a.verdict for e in a.lines}
     span = max(e.when for e in events) - min(e.when for e in events) if events else timedelta(0)
@@ -97,7 +100,7 @@ def _investigate(name, found, checker, exports=None):
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
         "claims": [asdict(x) for x in claims],
-        "challenges": [],
+        "challenges": challenges,
         "chains": chain_steps.show(chains, short),
         "actions": show_actions(actions, network, gaps, short),
         "sigma": about_rules,

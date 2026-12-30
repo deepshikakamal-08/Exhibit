@@ -34,6 +34,7 @@
   false alarms on normal Windows computers were not measured. All of these recordings are development files now
 - "How they got in" from the chain of a likely attack (Office program, document, what it started): DONE, tests in tests/test_document.py. The rule was written after we had seen BOTS
 - Weaker leads (Sigma rules of level medium, a closed list below the others): DONE, 974 of 1,029 loaded, tests in tests/test_weaker.py, results in docs/SIGMA.md
+- "Challenge this" for the ransomware finding (backup software, file sync, admin clean-up): DONE, tests in tests/test_innocent.py
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -106,7 +107,7 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
-  Only guessing, or both signs in `ransom.py` on one computer within an hour, make it "attack". `windows/patterns.py` holds spraying, Kerberoasting, share discovery and remote service control (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
+  Only guessing, or both signs in `ransom.py` on one computer within an hour, make it "attack". `windows/patterns.py` holds spraying, Kerberoasting, share discovery and remote service control (always "review", because servers and tools look the same). No ML, Defence Mode only for the ransomware finding (`windows/innocent.py`, never "ruled out"), and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
 - `windows/sigma/` holds the public rules (`rules.json`, made by `tests/get_sigma.py`) and a matcher without eval. It refuses what it does not know, with a reason.
   A test answers True, False or None (the log cannot say). Only True is a match. `windows/leads.py` groups and links the matches.
   Claims with topic sigma carry `rule` (title, id, author, level, link, attack_ids, innocent), are always `review`, have no ATT&CK ID of ours and their own section, never a card.
