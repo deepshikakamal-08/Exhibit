@@ -12,6 +12,13 @@ The team ran them on 30 December 2026 in a separate Linux workspace, because som
 **138 of 277 is the fair number.** Nobody on the team had opened those recordings, and they were scored once, on `f83651f`. A repeat on the final code `9016ebd` gave the same count.
 The first two rows are on the final code. We looked at their misses to improve it, so they are not a test any more.
 
+## With the weaker leads
+Later the same day, 974 public Sigma rules of level medium were added as a separate list of weaker leads (code `3fe4e0e`). They never change the assessment.
+In the 277 recordings the main findings stay at 138. Another 49 now show at least one weaker lead, so **187 of 277** show something to look at.
+This is not a new unseen test: we had looked at why recordings were missed before we added the list. The rules themselves are public and were not changed.
+
+112 of the 139 recordings that the main findings miss are cut-outs of 10 lines or fewer, and 22 hold only logs that Exhibit A does not read.
+
 ## How the second set got better
 It was kept locked until the Sigma rules were finished, and run once then.
 
