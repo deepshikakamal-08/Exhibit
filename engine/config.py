@@ -67,7 +67,7 @@ SIGMA_CONDITION_WORDS = 300
 SIGMA_SECONDS = 60           # then the remaining lines are not checked, and the case says so
 SIGMA_FINDINGS = 60
 POINTS_SIGMA = 40            # enough to stand out on the board. Points never make an attack here
-# One program changing very many user files quickly, as when files are encrypted for ransom (ATT&CK T1486). Only ever "needs review"
+# One program changing very many user files quickly, as when files are encrypted for ransom (ATT&CK T1486). On its own only ever "needs review"
 MANY_FILES = 100             # different files. A person saves a few in a minute, and a program with settings writes outside the user's own folders
 MANY_FILES_S = 60            # a program that encrypts must be quicker than the person who could pull the plug
 FIREWALL_MATCH_S = 60        # a computer and the firewall write whole seconds, and one of them may write late
@@ -76,6 +76,11 @@ POLICY_AGAIN_S = 60          # a group policy that is applied again takes a sett
 POINTS_LOGGING = 45
 CHAINS = 5                   # chains of programs that a case shows, the longest first
 CHAIN_STEPS = 40             # steps shown in one of them. The rest is counted
+# Ransomware removes the ways to restore files right before it starts on the files, or right after, so that nobody can undo the damage. Working through
+# the files of one computer takes from minutes to about an hour, and which part of it is in the logs is not known. So: 1 hour between the two signs.
+# Longer would join a nightly clean-up of old copies with a file sync of the same night. Chosen by this reasoning, not fitted to a dataset
+RANSOM_WINDOW_S = 60 * 60
+POINTS_RECOVERY = 45
 POINTS_SERVICES = 45
 POINTS_FILES = 45
 POINTS_REMOTE_PROGRAM = 25

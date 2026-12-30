@@ -28,6 +28,8 @@
 - Logging switched off, cleared or moved (service, command-line logging, audit policy, log, log file): DONE, tests in tests/test_logging_off.py. Not tried on unseen data.
   Misses commands that are disguised. System 104, and 7040 without its fields, are only understood in English
 - Remote service control (svcctl over IPC$ from another computer, event 5145): DONE, tests in tests/test_service_control.py. Only "needs review". Computer accounts are left out
+- Ransomware pattern (ways to restore removed, and many user files changed, together "Likely attack"): DONE, tests in tests/test_ransom.py.
+  Added after the BOTS run, so BOTS is no test of it. Never say that files were encrypted, the logs show names only
 - Database, search, past cases and import command: DONE, tests in tests/test_store.py and web/tests/store.test.ts, measured in docs/SCALE.md
 - New ring for any deleted line, also ordinary or not loaded in the browser: DONE, tests in tests/test_missing.py and web/tests/board.test.ts
 - Only the engine's own screen can use it (Host and Origin checked): DONE, tests in tests/test_guard.py
@@ -62,7 +64,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging|services in Windows files), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging|services|recovery|ransom in Windows files), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -73,7 +75,8 @@
 - What happened and whether it was an attack are separate. A review case shows the same facts and proof labels as an attack,
   but has no ATT&CK tags and no words like "got in" or "attacker".
 - "No impact can be shown" is said only when no change or download is recorded for the unusual activity.
-- A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing.
+- A new device, an odd hour or a missing line is only "unusual, needs review". An attack needs a sign of password guessing,
+  or in Windows files both signs of ransomware together (`windows/ransom.py`).
 - An unusual amount or hour (`outliers.py`) is only ever "needs review". Its points never count towards an attack.
 - Ml: state (agree|only_rules|worth_a_look|quiet|off), text, notes[] (id, user, title, text, habit, numbers[], evidence[]).
   A note is not a claim and has no proof label. It never changes the assessment, a score or a claim.
@@ -99,7 +102,7 @@
 - `assess.py` turns those verdicts into the assessment of the whole case. It never changes a claim.
 - `windows/` investigates a Windows event file on its own path (`"kind": "windows"`), so the exam portal analysis never changes with it.
   `parsers/windows.py` is not in `PARSERS`. Record numbers count per computer and per log. A label counts different logs (computer and channel).
-  Only guessing makes it "attack". `windows/patterns.py` holds spraying, Kerberoasting, share discovery and remote service control (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
+  Only guessing, or both signs in `ransom.py` on one computer within an hour, make it "attack". `windows/patterns.py` holds spraying, Kerberoasting, share discovery and remote service control (always "review", because servers and tools look the same). No ML, no Defence Mode, and its findings are never sent to the AI. Larger limits (`WINDOWS_*`) are for this format only, and `IMPORT_*` for the import command.
 - `windows/sigma/` holds the public rules (`rules.json`, made by `tests/get_sigma.py`) and a matcher without eval. It refuses what it does not know, with a reason.
   A test answers True, False or None (the log cannot say). Only True is a match. `windows/leads.py` groups and links the matches.
   Claims with topic sigma carry `rule` (title, id, author, level, link, attack_ids, innocent), are always `review`, have no ATT&CK ID of ours and their own section, never a card.
@@ -110,7 +113,7 @@
   and only that is shown. Never show a time that was moved to fit another computer. A missing firewall line has no known reason, say only whether the address is outside.
   Exports are never copied, only hashed (`not_copied`). Event ids are `win-N` for a computer's lines and `fw-N` for firewall lines. Filters and limits go into the assessment.
 - `windows/chains.py` joins programs by ProcessGuid and ParentProcessGuid, and by a file that one wrote (Sysmon 11) and another ran. Never by time, account or process number.
-  It starts at programs that a rule marked. `chains` in the case holds the steps, the claim has topic chain and is always `review`. The desktop and services
+  It starts at programs that a rule marked. `chains` in the case holds the steps, the claim has topic chain and is `review`, except when its program is part of the ransomware pattern. The desktop and services
   (`STARTS_EVERYTHING`) are followed only if an ordinary program started them. "Link not recorded" is said where a link is not written.
 - `parsers/logging_changes.py` knows single lines, `windows/logging_off.py` joins them. A command (4688, Sysmon 1) never shows that it worked, so it does not raise a label.
   Topic logging is always `review`, has its own section below the assessment, and is never said to be the cause of a gap.

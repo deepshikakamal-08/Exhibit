@@ -6,6 +6,7 @@
   patterns.py         password spraying, Kerberoasting and share discovery
   exports.py          Splunk exports: Sysmon lines, and firewall lines beside them
   firewall.py         time zone and clock error of the firewall, and which of its lines is about which connection
+  ransom.py           commands that remove ways to restore files, and whether many files were changed close to them
   logging_off.py      logging that was switched off, cleared or moved
   chains.py           programs that started each other, or ran a file that another one wrote
   sigma/, leads.py    public detection rules, and what their matches are linked to
@@ -22,7 +23,7 @@ from ..claims import count
 from ..models import in_words, iso
 from ..parsers import windows as parser
 from . import chains as chain_steps
-from . import findings, firewall, leads, links, logging_off, rules
+from . import findings, firewall, leads, links, logging_off, ransom, rules
 from .exports import Exports
 from .patterns import account
 
@@ -68,10 +69,11 @@ def _investigate(name, found, checker, exports=None):
     network.confirmed = firewall.match(walls, [e for e in events if not e.id.startswith("fw-")], sure)
     stories, waves, patterns = rules.find(actions, network, events)
     switched_off = logging_off.find(actions, events)
+    removals = ransom.find(actions, patterns)
     matches, left_out = leads.find(actions, events, others, checker.hits)
     events = sorted(events + others, key=lambda e: (e.when, e.line))
     chains = chain_steps.find(actions, events, checker.hits, patterns)
-    claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains, switched_off)
+    claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains, switched_off, removals)
     about_rules = leads.shown(checker, left_out)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find((_words(e) for e in events), [(b.get("file", name), b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
@@ -87,7 +89,7 @@ def _investigate(name, found, checker, exports=None):
         "lost_logs": [],
         "clocks": clocks,
         "gaps": [{k: v for k, v in g.items() if not k.startswith("_")} for g in gaps],
-        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short, (exports.filters() if exports else []) + leads.unchecked(about_rules), switched_off),
+        "assessment": assess(stories, waves, patterns, matches, events, report, ai_text, short, (exports.filters() if exports else []) + leads.unchecked(about_rules), switched_off, removals),
         "ml": {"state": "off", "notes": [], "text": f"Rules only. ML is off for Windows event files. This one covers {_length(span)}, "
                                                     "so there is no history to learn from." if span < timedelta(days=c.COMPARE_DAYS) else
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
@@ -99,7 +101,7 @@ def _investigate(name, found, checker, exports=None):
         "limitations": leads.limits(about_rules) + (exports.limitations() + _seen_by_firewall(events, network) if exports else [])
         + limitations(report, zones, clocks, short)}
     # A big import holds a million lines. Each is freed as soon as it is written down, so they are never in memory twice
-    del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text, chains, switched_off
+    del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text, chains, switched_off, removals
     if exports:
         exports.firewall = []
     for i, e in enumerate(events):
@@ -190,9 +192,13 @@ def number_gaps(name, lines, zones, fixes, events, short):
 
 # ---------- assessment and what the screens need ----------
 
-def assess(stories, waves, patterns, matches, events, report, ai_text, short, incomplete=(), switched_off=()):
-    """The same verdicts as for the exam portal. Only password guessing makes it "attack"."""
-    reasons = [f"On {short[x.host]}, {logging_off.words(x)}." if x.lines else f"On {short[x.host]}, {x.program} was started with a command to {logging_off.aim(x)}. The logs do not show whether it worked."
+def assess(stories, waves, patterns, matches, events, report, ai_text, short, incomplete=(), switched_off=(), removals=()):
+    """The same verdicts as for the exam portal. Only password guessing, or both signs of ransom.py together, make it "attack"."""
+    both = [r for r in removals if r.burst]
+    reasons = [f"Matches how ransomware behaves: on {short[r.host]}, commands to {in_words(r.aims)}, and {r.burst.source} changed {len(r.burst.files):,} user files, "
+               f"at most {c.RANSOM_WINDOW_S // 60} minutes apart." for r in both]
+    reasons += [f"On {short[r.host]}, {count(len(r.actions), 'command')} to {in_words(r.aims)}." for r in removals if not r.burst]
+    reasons += [f"On {short[x.host]}, {logging_off.words(x)}." if x.lines else f"On {short[x.host]}, {x.program} was started with a command to {logging_off.aim(x)}. The logs do not show whether it worked."
                for x in switched_off[:c.MANY_LISTED]]
     if len(switched_off) > c.MANY_LISTED:
         reasons.append(f"{len(switched_off) - c.MANY_LISTED:,} more changes that switch off, clear or move logs.")
@@ -227,6 +233,9 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
     logins = [e for e in events if e.action == "login_ok"]
     if waves:
         verdict, note = "attack", "Fixed rules decide this. It is not proof: a broken program or an old system can look the same."
+    elif both:
+        verdict, note = "attack", ("Fixed rules decide this. It is not proof: the logs show the names of files, not what was done to their contents. "
+                                   "Backup software that removes old copies while it restores files could look the same.")
     elif stories or patterns:
         verdict, note = "review", "It may be normal administration, such as remote support or an installation. A person should check."
         innocent = {"spraying": "a server with old saved passwords", "tickets": "a monitoring tool or an old program", "shares": "a backup or an administrator at work",
@@ -251,6 +260,9 @@ def assess(stories, waves, patterns, matches, events, report, ai_text, short, in
     if switched_off:
         verdict = "review" if verdict in ("nothing", "unknown") else verdict
         note = f"{note} An administrator may have changed the logging on purpose."
+    if removals and not both:
+        verdict = "review" if verdict in ("nothing", "unknown") else verdict
+        note = f"{note} Backup software and administrators also delete old copies."
     if ai_text:
         verdict = "review" if verdict == "nothing" else verdict
         reasons.append("Some log text looks like an instruction to an AI.")

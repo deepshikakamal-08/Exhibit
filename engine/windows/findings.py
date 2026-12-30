@@ -32,7 +32,7 @@ def times(group):
     return all_times([Moment(t) for t in sorted({logged(a).replace(microsecond=0) for a in group})])
 
 
-def build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains=(), switched_off=()):
+def build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains=(), switched_off=(), removals=()):
     claims = []
 
     def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None, rule=None):
@@ -54,18 +54,21 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         hosts = list(dict.fromkeys(h for h, _ in found))
         return in_words([f"the {in_words([name for host, name in found if host == h])} of {short[h]}" for h in hosts])
 
+    for r in removals:
+        _recovery(add, r, short, logs_of)
+    joined = {id(r.burst) for r in removals if r.burst}
     for x in switched_off:
         _logging(add, x, short, logs_of)
     for wave in waves:
         _guessing(add, wave, actions, short)
     for p in patterns:
-        {"spraying": _spraying, "tickets": _tickets, "shares": _shares, "services": _services, "files": _files}[p.kind](add, p, actions, short, logs_of)
+        {"spraying": _spraying, "tickets": _tickets, "shares": _shares, "services": _services, "files": _files}[p.kind](add, p, actions, short, logs_of, **({"review": id(p) not in joined} if p.kind == "files" else {}))
     for s in stories:
         _entry(add, s, network, short, logs_of, checked)
         _work(add, s, short, logs_of)
         _impact(add, s, actions, short)
-    near = _nearby(stories, [*waves, *(p.files or p.group for p in patterns), *([e for x in m.items for e in x] for m in matches)], gaps, network)
-    if stories or waves or patterns:
+    near = _nearby(stories, [*waves, *(p.files or p.group for p in patterns), *([e for x in m.items for e in x] for m in matches), *(r.actions for r in removals)], gaps, network)
+    if stories or waves or patterns or removals:
         if near:
             add("impact", f"Whether anyone removed log lines. {count(len(near), 'evidence gap')} in this period, but each line was deleted or "
                           "never logged, or left out of this file, and the logs cannot tell which.", proven=False, extra_gaps=near)
@@ -78,7 +81,7 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         n, began = len(x.programs) + x.left_out, f" {times(starts[:1])}" if x.programs[0].start else ", whose own start is not in the logs"
         add("action", f"{n} programs on {short[x.host]} are linked in one chain. It begins with {x.programs[0].name}{began}.", [a.lines for a in starts],
             "Linked by the ID that Sysmon gives each program, or by a file that one wrote and another ran. Only Sysmon records these links. An installer also starts many programs.",
-            "chain", most=1)
+            "chain", most=1, review=not any((r.burst.files[0].host, r.burst.files[0].guid) in {p.key for p in x.programs} for r in removals if r.burst))
     for m in matches:
         _match(add, m, short, logs_of)
     if network.confirmed:
@@ -137,16 +140,30 @@ def _spraying(add, p, actions, short, logs_of):
         add("entry", "Whether any of these passwords worked. No login from the same source could be linked to them.", proven=False)
 
 
-def _files(add, p, actions, short, logs_of):
+def _files(add, p, actions, short, logs_of, review=True):
     host, n = short[p.group[0].host], len(p.files)
     add("impact", f"{p.source} changed {n:,} user files on {host}{f' as {p.user}' if p.user else ''} {times(p.files)}.", [[e] for e in p.files],
-        "Encrypting files for ransom looks like this. So do the first run of a file sync, a backup that is played back, and an archive being unpacked.", "files")
-    add("impact", "Whether these files were encrypted. The lines hold the names of the files, not what is in them.", proven=False)
+        "Encrypting files for ransom looks like this. So do the first run of a file sync, a backup that is played back, and an archive being unpacked.", "files", review=review)
+    add("impact", "Whether these files were encrypted. The lines hold the names of the files, not what is in them.", proven=False, review=review)
     if p.start:
         add("action", f"{p.source} was started on {host}{f' by {p.start.user}' if p.start.user else ''} {times([p.start])}.", [p.start.lines],
-            f"Linked by process number to the {n:,} changed files. Shown by {logs_of([p.start.lines])}.", "program")
+            f"Linked by process number to the {n:,} changed files. Shown by {logs_of([p.start.lines])}.", "program", review=review)
     else:
-        add("action", f"When and by whom {p.source} was started on {host}. Its start is not in this file.", proven=False)
+        add("action", f"When and by whom {p.source} was started on {host}. Its start is not in this file.", proven=False, review=review)
+
+
+def _recovery(add, r, short, logs_of):
+    """What was asked for, never that it worked. Together with many changed files it matches how ransomware behaves."""
+    host, users = short[r.host], list(dict.fromkeys(a.user for a in r.actions if a.user))
+    commands = [a.lines for a in r.actions]
+    if r.burst:
+        add("impact", f"Matches how ransomware behaves: on {host}, commands to {in_words(r.aims)} {times(r.actions)}, and {r.burst.source} changed {len(r.burst.files):,} user files "
+                      f"{times(r.burst.files)}.", [*commands, *([e] for e in r.burst.files)],
+            f"Two signs on one computer, at most {c.RANSOM_WINDOW_S // 60} minutes apart. The logs show the names of the files, not what was done to their contents.", "ransom",
+            review=False, attack=["T1486", "T1490"])
+    add("action", f"{count(len(r.actions), 'command')} on {host}{f' by {_names_of(users)}' if users else ''} to {in_words(r.aims)} {times(r.actions)}, with {_names(r.actions)}.", commands,
+        f"The logs do not show whether it worked. Backup software and administrators also delete old copies. Shown by {logs_of(commands)}.", "recovery",
+        review=not r.burst, attack=["T1490"] if r.burst else [])
 
 
 def _logging(add, x, short, logs_of):

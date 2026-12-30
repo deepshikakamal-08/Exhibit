@@ -10,8 +10,8 @@ from itertools import groupby
 from .. import instructions
 from ..models import LOG_NAMES, clock_time, in_words
 
-LEAD = {"entry": ("guessing", "spraying", "login"), "action": ("edit", "download", "view", "tickets", "program", "shares"),
-        "impact": ("edit", "download", "account", "files")}  # as on the cards
+LEAD = {"entry": ("guessing", "spraying", "login"), "action": ("edit", "download", "view", "tickets", "recovery", "program", "shares"),
+        "impact": ("ransom", "edit", "download", "account", "files")}  # as on the cards
 SAME_IN_A_ROW = 4   # this many equal actions in a row become one line of the timeline
 MAX_TIMELINE = 60
 MOST_RULES = 2      # matches of public rules in the summary, critical ones first

@@ -140,3 +140,15 @@ The longest has **26 programs**, and all 25 links between them are written in th
 - No clock note contradicts itself any more
 - Five chains are shown. The longest has 27 programs on the web server we1149srv and begins with `w3wp.exe`. It was not compared with a write-up. The chain on we8105desk is the same 26 programs
 - 650 s and 3.0 GB, against 480 s before. Old and new code took the same time side by side on an invented file (69 and 71 s), so we put this down to the laptop
+
+## Ransomware pattern, added after the one frozen run (30 December)
+**This is not a test result.** We knew that we8105desk was hit by ransomware, and the rule was written after we had seen this file.
+- New rule of our own, not a Sigma rule: a command that removes shadow copies or backups, or switches off startup recovery (ATT&CK T1490), and one program that changes
+  at least 100 user files in 60 seconds (T1486). Both on one computer, at most 1 hour apart: "Likely attack". Only one of them: "needs review"
+- Why 1 hour: ransomware removes the ways to restore files right before or right after it works on the files, which takes from minutes to about an hour.
+  A longer time would join a nightly clean-up of old copies with a file sync of the same night. This is reasoning, not a measured value
+- we8105desk, Sysmon only: "Likely attack" now, "needs review" before. 4 commands at 16:49:23 and 16:49:24 UTC, and 937 user files between 17:04:31 and 17:05:28 UTC.
+  Label: single source, because only Sysmon recorded it. 261 s, 449 MB, with other tests running at the same time
+- Still not proven: whether the commands worked, and whether the files were encrypted. The logs show names, not contents. "Data Encrypted for Impact" is only ATT&CK's name for T1486
+- Known mistakes it can make: backup software that removes old copies while it restores files would be called a likely attack. Disguised commands, and programs that
+  remove the copies without a command, are missed

@@ -11,6 +11,7 @@ export const logName = (x: { source: Source; log?: string }) => x.log ?? SOURCE_
 /** Names as shown on attack.mitre.org, content v20.2. */
 export const ATTACK_NAME: Record<string, string> = {
   T1110: "Brute Force", "T1110.001": "Password Guessing", "T1110.003": "Password Spraying", "T1558.003": "Kerberoasting", T1078: "Valid Accounts", T1213: "Data from Information Repositories",
+  T1486: "Data Encrypted for Impact", T1490: "Inhibit System Recovery",
   T1560: "Archive Collected Data", "T1565.001": "Stored Data Manipulation",
 };
 export const VERDICT_LABEL: Record<Assessment["verdict"], string> = {
