@@ -40,6 +40,7 @@ def choose(case):
 
     first = cited | {i for a in kept_actions for i in a["events"]}
     first |= {i for x in case["challenges"] for e in x["explanations"] for i in e["evidence"]}
+    first |= {i for x in case.get("chains", []) for s in x["steps"] for i in (s["event"], *(e for d in s["did"] for e in d["events"])) if i}
     first |= {i for n in case["ml"]["notes"] for i in n["evidence"]}
     for g in gaps:
         if g["id"] in first_gaps:

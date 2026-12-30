@@ -31,7 +31,7 @@ def times(group):
     return all_times([Moment(t) for t in sorted({logged(a).replace(microsecond=0) for a in group})])
 
 
-def build(stories, waves, patterns, matches, actions, gaps, network, short, checked):
+def build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains=()):
     claims = []
 
     def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None, rule=None):
@@ -70,6 +70,12 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         add("entry", "No remote login is followed by a program start or a new account. That does not show that nothing happened.", review=False)
         add("action", "No program was started right after a remote login. That does not show that none was.", review=False)
         add("impact", "No impact can be shown: no new account is recorded.", review=False)
+    for x in chains:
+        starts = [p.start for p in x.programs if p.start]
+        n, began = len(x.programs) + x.left_out, f" {times(starts[:1])}" if x.programs[0].start else ", whose own start is not in the logs"
+        add("action", f"{n} programs on {short[x.host]} are linked in one chain. It begins with {x.programs[0].name}{began}.", [a.lines for a in starts],
+            "Linked by the ID that Sysmon gives each program, or by a file that one wrote and another ran. Only Sysmon records these links. An installer also starts many programs.",
+            "chain", most=1)
     for m in matches:
         _match(add, m, short, logs_of)
     if network.confirmed:

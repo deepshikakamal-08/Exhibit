@@ -6,6 +6,7 @@
   patterns.py         password spraying, Kerberoasting and share discovery
   exports.py          Splunk exports: Sysmon lines, and firewall lines beside them
   firewall.py         time zone and clock error of the firewall, and which of its lines is about which connection
+  chains.py           programs that started each other, or ran a file that another one wrote
   sigma/, leads.py    public detection rules, and what their matches are linked to
   findings.py         the facts with their proof labels
 The result has the same shape as an exam portal case, plus "kind": "windows".
@@ -19,6 +20,7 @@ from .. import instructions
 from ..claims import count
 from ..models import in_words, iso
 from ..parsers import windows as parser
+from . import chains as chain_steps
 from . import findings, firewall, leads, links, rules
 from .exports import Exports
 from .patterns import account
@@ -66,7 +68,8 @@ def _investigate(name, found, checker, exports=None):
     stories, waves, patterns = rules.find(actions, network, events)
     matches, left_out = leads.find(actions, events, others, checker.hits)
     events = sorted(events + others, key=lambda e: (e.when, e.line))
-    claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked)
+    chains = chain_steps.find(actions, events, checker.hits, patterns)
+    claims = findings.build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains)
     about_rules = leads.shown(checker, left_out)
     # Only names and command lines are checked: the fixed English text of Windows events is not written by anyone in the case
     ai_text = instructions.find((_words(e) for e in events), [(b.get("file", name), b["line"], b["raw"]) for b in report["bad_lines"]], claims, [])
@@ -88,12 +91,13 @@ def _investigate(name, found, checker, exports=None):
                "Rules only. ML is off for Windows event files, because it was built and measured on exam portal logs only."},
         "claims": [asdict(x) for x in claims],
         "challenges": [],
+        "chains": chain_steps.show(chains, short),
         "actions": show_actions(actions, network, gaps, short),
         "sigma": about_rules,
         "limitations": leads.limits(about_rules) + (exports.limitations() + _seen_by_firewall(events, network) if exports else [])
         + limitations(report, zones, clocks, short)}
     # A big import holds a million lines. Each is freed as soon as it is written down, so they are never in memory twice
-    del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text
+    del found, others, lines, walls, stories, waves, patterns, matches, claims, actions, network, ai_text, chains
     if exports:
         exports.firewall = []
     for i, e in enumerate(events):
@@ -135,6 +139,8 @@ def _words(e):
 def _shown(e, short, whole):
     e.when, e.clock_fix_s = links.logged(e), 0
     d = e.report()
+    for name in ("guid", "parent_guid", "parent"):  # used up by chains.py, and still in the raw line
+        del d[name]
     d["log"] = f"{short[e.host]}, {links.log_name(e.channel)}"
     if not whole and len(e.raw) > c.WINDOWS_RAW_CHARS:
         d["raw"] = f"{e.raw[:c.WINDOWS_RAW_CHARS]}... (cut here for the screen, the whole line is line {e.line} of the stored file)"

@@ -93,8 +93,11 @@ def timeline(case):
     when = lambda a: clock_time(datetime.fromisoformat(a["time_utc"]))  # noqa: E731
     rows = []
     if case.get("kind") == "windows":
-        rows = [{"time": when(a), "text": f"{a['text']}.", "evidence": a["events"], "missing": len(a["gaps"])} for a in case["actions"] if a["verdict"]]
-        return _shorten(rows)
+        rows = [(a["time_utc"], {"time": when(a), "text": f"{a['text']}.", "evidence": a["events"], "missing": len(a["gaps"])}) for a in case["actions"] if a["verdict"]]
+        told = {i for _, r in rows for i in r["evidence"]}
+        rows += [(s["time_utc"], {"time": when(s), "text": f"{s['program']} was started on {x['host']}, step {s['step']} of a chain. {s['link']}", "evidence": [s["event"]], "missing": 0})
+                 for x in case.get("chains", []) for s in x["steps"] if s["event"] and s["event"] not in told]
+        return _shorten([r for _, r in sorted(rows, key=lambda r: r[0])])
     cited = {i for x in case["claims"] if x["stage"] == "entry" for i in x["evidence"]}
     flagged = [a for a in case["actions"] if a["verdict"] or a["result"] == "login_failed" and cited & set(a["events"])]
     for (kind, result, user), run in groupby(flagged, lambda a: (a["kind"], a["result"], None if a["verdict"] == "guessing" else a["user"])):

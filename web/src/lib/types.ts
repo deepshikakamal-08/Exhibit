@@ -81,11 +81,18 @@ export interface Note {
 /** What ML adds. The rules alone decide the assessment. "off": rules only, and `text` says why. */
 export interface SecondOpinion { state: "agree" | "only_rules" | "worth_a_look" | "quiet" | "off"; text: string; notes: Note[] }
 
+/** One program of a chain, see engine/windows/chains.py. `from`: the steps that started it or wrote its file. */
+export interface ChainStep {
+  step: number; time_utc: string | null; program: string; user: string | null; event: string | null; from: number[]; link: string;
+  did: { text: string; events: string[] }[];
+}
+
 export interface Case {
   kind?: "windows"; // absent for exam portal logs
   id: string; created_utc: string; suspicious_score: number; lost_logs: LostLog[];
   files: CaseFile[]; events: LogEvent[]; clocks: Clock[]; gaps: Gap[]; claims: Claim[]; challenges: Challenge[]; actions: Action[]; assessment: Assessment;
   sigma?: SigmaUse; // Windows event files
+  chains?: { id: string; host: string; steps: ChainStep[]; left_out: number }[]; // Windows event files with Sysmon lines
   ml?: SecondOpinion; // absent in cases stored before ML was added
   // The browser gets the findings and the lines they need. All other lines come in pages. See engine/brief.py
   counts: { events: number; flagged: number; gaps: number; actions: number; sources: Partial<Record<Source, number>> };

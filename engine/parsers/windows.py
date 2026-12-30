@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from itertools import islice
 from pathlib import PureWindowsPath
+from sys import intern
 
 from .. import config as c
 from ..models import Event
@@ -55,6 +56,9 @@ class WindowsEvent(Event):
     encryption: int | None = None    # of a service ticket
     detail: str | None = None        # the file or pipe opened in a share, or the session number of a firewall
     seconds: int = 0                 # firewall only: how long the connection was open
+    guid: str | None = None          # Sysmon's own ID of the program: unlike a process number it is not used again
+    parent_guid: str | None = None   # of the program that started it
+    parent: str | None = None        # path of the program that started it
     changed: bool = False            # this line shows that a file was written, moved or deleted
 
     is_read = True                   # False: only a Sigma rule reads this kind. Not a field, so it is not in the result
@@ -111,6 +115,12 @@ def _ip(value):
     except ValueError:
         return None
     return str(getattr(address, "ipv4_mapped", None) or address)
+
+
+def _guid(row, *names):
+    """Sysmon's ID of a program. All zeros means that it did not know."""
+    value = _text(row, *names)
+    return intern(value.lower()) if value and len(value) <= 40 and value.strip("{}-0") else None
 
 
 def _user(value):
@@ -170,7 +180,7 @@ def _fields(row, channel, number):
     if channel == SYSMON and number == 1:
         program = _text(row, "Image")
         return {"user": _user(_text(row, "User")), "session": _session(row, "LogonId"), "pid": _number(row.get("ProcessId")),
-                "ppid": _number(row.get("ParentProcessId")), "program": program, "object": _text(row, "CommandLine") or program}
+                "ppid": _number(row.get("ParentProcessId")), "parent_guid": _guid(row, "ParentProcessGuid"), "parent": _text(row, "ParentImage"), "program": program, "object": _text(row, "CommandLine") or program}
     if number == 4663:
         return {"user": _text(row, "SubjectUserName"), "session": _session(row, "SubjectLogonId"), "pid": _number(row.get("ProcessId")),
                 "program": _text(row, "ProcessName"), "object": _text(row, "ObjectName"), "changed": bool((_number(row.get("AccessMask")) or 0) & WRITES)}
@@ -300,7 +310,7 @@ def _event(name, line, zone):
     when = channel == SYSMON and _utc(line.row.get("UtcTime")) or when_of(line, zone)
     return WindowsEvent(id=f"win-{line.number}", source=source, raw_time=line.raw_time, when=when, file=name, line=line.number, raw=line.raw,
                         host=line.host, record_no=line.record_no, channel=line.channel, event_id=line.event_id,
-                        **{"action": action, **_fields(line.row, channel, line.event_id)})
+                        guid=_guid(line.row, "ProcessGuid") if channel == SYSMON else None, **{"action": action, **_fields(line.row, channel, line.event_id)})
 
 
 def _matched_event(name, line, zone):
@@ -314,6 +324,7 @@ def _matched_event(name, line, zone):
     e.user = _user(_text(row, "User")) or _text(row, "SubjectUserName") or (None if own_log else _text(row, "AccountName"))
     e.pid = next((n for n in (_number(row.get(x)) for x in (("SourceProcessId", "ProcessId") if own_log else ("ExecutionProcessID",))) if n is not None), None)
     e.source, e.action, e.object = source, action, _text(row, about)
+    e.guid = _guid(row, "ProcessGuid", "SourceProcessGUID", "SourceProcessGuid") if channel == SYSMON else None
     e.program, e.session = _text(row, "Image", "SourceImage", "ProcessName"), _session(row, "LogonId", "SubjectLogonId")
     return e
 
