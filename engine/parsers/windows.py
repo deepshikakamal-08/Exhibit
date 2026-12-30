@@ -15,7 +15,7 @@ from sys import intern
 
 from .. import config as c
 from ..models import Event
-from . import split_lines
+from . import logging_changes, split_lines
 
 SOURCE = "windows"
 SECURITY, SYSMON, POWERSHELL = "security", "microsoft-windows-sysmon/operational", "microsoft-windows-powershell/operational"
@@ -27,6 +27,7 @@ READ = {(SECURITY, 4624): ("auth", "login_ok"), (SECURITY, 4625): ("auth", "logi
         (SECURITY, 5156): ("network", "connection"), (SYSMON, 3): ("network", "connection"),
         (SECURITY, 4663): ("file", "access"), (SYSMON, 11): ("file", "create"),
         (SYSMON, 2): ("file", "file_time_changed"), (SYSMON, 23): ("file", "delete"), (SYSMON, 26): ("file", "delete")}
+LOGGING = {(SECURITY, 1102), (SECURITY, 4657), (SECURITY, 4719), ("system", 104), ("system", 7040), (SYSMON, 13)}  # read only if logging_changes.py knows the line
 # Kinds that only the Sigma rules read: (where it is shown, what it is called, the field that says what it is about)
 RULE_KINDS = {(SYSMON, 6): ("process", "driver_loaded", "ImageLoaded"),
               (SYSMON, 7): ("process", "library_loaded", "ImageLoaded"), (SYSMON, 8): ("process", "thread_in_other_program", "TargetImage"),
@@ -59,6 +60,7 @@ class WindowsEvent(Event):
     guid: str | None = None          # Sysmon's own ID of the program: unlike a process number it is not used again
     parent_guid: str | None = None   # of the program that started it
     parent: str | None = None        # path of the program that started it
+    logging: tuple | None = None     # (what, about which log): this line shows a change of the logging itself
     changed: bool = False            # this line shows that a file was written, moved or deleted
 
     is_read = True                   # False: only a Sigma rule reads this kind. Not a field, so it is not in the result
@@ -289,7 +291,10 @@ def _quarters(seconds):
 
 def _is_read(row, channel, kind):
     # Event 4663 also records registry keys and other objects. Only files are read, the rest is counted
-    return (channel.lower(), kind) in READ and (kind != 4663 or row.get("ObjectType") == "File")
+    key = (channel.lower(), kind)
+    if key in LOGGING:
+        return logging_changes.change_of(row, *key) is not None
+    return key in READ and (kind != 4663 or row.get("ObjectType") == "File")
 
 
 def when_of(line, zone):
@@ -305,12 +310,27 @@ def _any_event(name, line, row, zone):
 
 def _event(name, line, zone):
     channel = line.channel.lower()
+    if (channel, line.event_id) in LOGGING:
+        return _logging_event(name, line, zone)
     source, action = READ[channel, line.event_id]
     # Sysmon writes the time of the event itself in UTC, to the millisecond
     when = channel == SYSMON and _utc(line.row.get("UtcTime")) or when_of(line, zone)
     return WindowsEvent(id=f"win-{line.number}", source=source, raw_time=line.raw_time, when=when, file=name, line=line.number, raw=line.raw,
                         host=line.host, record_no=line.record_no, channel=line.channel, event_id=line.event_id,
                         guid=_guid(line.row, "ProcessGuid") if channel == SYSMON else None, **{"action": action, **_fields(line.row, channel, line.event_id)})
+
+
+def _logging_event(name, line, zone):
+    row, channel = line.row, line.channel.lower()
+    e = bare_event(name, line, zone)
+    e.when = channel == SYSMON and _utc(row.get("UtcTime")) or e.when
+    e.logging = logging_changes.change_of(row, channel, line.event_id)
+    e.source, e.action = "process", "logging_changed"
+    e.object = _text(row, "TargetObject", "ObjectName", "SubcategoryGuid") or e.logging[1] or "event log service"
+    e.user, e.session = _user(_text(row, "SubjectUserName", "User")) or (_text(row, "AccountName") if channel == "system" else None), _session(row, "SubjectLogonId")
+    e.program, e.pid = _text(row, "Image", "ProcessName"), _number(row.get("ProcessId")) if channel in (SYSMON, SECURITY) else None
+    e.guid = _guid(row, "ProcessGuid") if channel == SYSMON else None
+    return e
 
 
 def _matched_event(name, line, zone):

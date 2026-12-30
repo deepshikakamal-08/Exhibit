@@ -26,7 +26,7 @@ def log_name(channel):
 @dataclass
 class Action:
     """The lines about one login, program start, new account or connection."""
-    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share | files | rule
+    kind: str  # login | program | account | connection | check (a password that was right) | ticket | share | files | logging | rule
     host: str
     user: str | None
     when: object
@@ -112,7 +112,7 @@ def same_program(events):
     """Event 4688 and Sysmon event 1 about one start: same computer, process number and program, at most 2 seconds apart."""
     waiting, actions = defaultdict(list), []
     for e in events:
-        if e.source != "process":
+        if e.action != "run":
             continue
         key = (e.host, e.pid, (base(e.program) or "").lower())
         match = next((a for a in waiting[key] if e.pid is not None and all(x.channel != e.channel for x in a.lines)

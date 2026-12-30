@@ -11,6 +11,7 @@ from ..claims import count
 from ..claims import times as all_times
 from ..models import Claim, in_words
 from ..parsers.windows import base
+from . import logging_off
 from .links import is_inside, log_name, logged, seconds
 from .patterns import account
 
@@ -31,7 +32,7 @@ def times(group):
     return all_times([Moment(t) for t in sorted({logged(a).replace(microsecond=0) for a in group})])
 
 
-def build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains=()):
+def build(stories, waves, patterns, matches, actions, gaps, network, short, checked, chains=(), switched_off=()):
     claims = []
 
     def add(stage, text, items=(), why="", topic="", proven=True, extra_gaps=(), review=True, attack=(), most=None, rule=None):
@@ -53,6 +54,8 @@ def build(stories, waves, patterns, matches, actions, gaps, network, short, chec
         hosts = list(dict.fromkeys(h for h, _ in found))
         return in_words([f"the {in_words([name for host, name in found if host == h])} of {short[h]}" for h in hosts])
 
+    for x in switched_off:
+        _logging(add, x, short, logs_of)
     for wave in waves:
         _guessing(add, wave, actions, short)
     for p in patterns:
@@ -144,6 +147,22 @@ def _files(add, p, actions, short, logs_of):
             f"Linked by process number to the {n:,} changed files. Shown by {logs_of([p.start.lines])}.", "program")
     else:
         add("action", f"When and by whom {p.source} was started on {host}. Its start is not in this file.", proven=False)
+
+
+def _logging(add, x, short, logs_of):
+    """What Windows recorded, or only the command. Whether it is why lines are missing is never said, because no log shows that."""
+    host, by = short[x.host], f" by {x.user}" if x.user else ""
+    never = "This does not show that it caused any missing line. Administrators do this too."
+    if not x.lines:
+        add("action", f"{x.program} was started on {host}{by} with a command to {logging_off.aim(x)} {times(x.commands)}.", [[e] for e in x.commands],
+            f"The logs do not show whether it worked. {never}", "logging")
+        return
+    items = [found for found in x.things.values() if found]
+    logs = min(len({e.channel.lower() for e in found}) for found in items)
+    text = logging_off.words(x)
+    who = f"{by}{f' with {x.program}' if x.program else ''}" or ", and no line says by whom"
+    add("action", f"On {host}, {text} {times(x.lines)}{who}.", [[*found, *x.commands] for found in items],
+        f"Recorded in {logs_of(items)}.{' The command that asks for it is listed too.' if x.commands else ''} {never}", "logging", most=logs)
 
 
 def _connections(add, patterns, matches, network, short):

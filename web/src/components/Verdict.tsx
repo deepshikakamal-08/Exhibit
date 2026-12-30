@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { aiText, claimKey, type EarlierRun, headline, onCards, ruleMatches } from "../lib/compare.ts";
+import { aiText, claimKey, type EarlierRun, headline, loggingOff, onCards, ruleMatches } from "../lib/compare.ts";
 import { ATTACK_NAME, plural, SOURCE_LABEL, stages, STATUS_LABEL, VERDICT_LABEL } from "../lib/format.ts";
 import type { Case, Claim, LogEvent, SigmaRule, Status } from "../lib/types.ts";
 import type { Selection } from "./Evidence.tsx";
@@ -57,12 +57,25 @@ export function Assessment({ current }: { current: Case }) {
 
 /** Unusual activity by others in a case that also holds a likely attack. Kept apart, so nobody is mixed up with it. */
 export function AlsoUnusual({ current, ...shared }: Shared & { current: Case }) {
-  const claims = current.claims.filter((c) => c.review && c.topic !== "ai_text" && c.topic !== "sigma");
+  const claims = current.claims.filter((c) => c.review && c.topic !== "ai_text" && c.topic !== "sigma" && c.topic !== "logging");
   if (current.assessment.verdict !== "attack" || !claims.length) return null;
   return (
     <Section title="Also unusual, needs review"
       intro="Not marked as part of the attack. It may be the real user on a new device, or normal work. A person should check.">
       <div className="grid items-start border-2 border-dashed border-ink bg-white lg:grid-cols-2">
+        {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
+      </div>
+    </Section>
+  );
+}
+
+/** Near the top, because it says how far the logs can be trusted. */
+export function LoggingOff({ current, ...shared }: Shared & { current: Case }) {
+  const claims = loggingOff(current);
+  if (!claims.length) return null;
+  return (
+    <Section title="Changes to the logging itself" intro="Logs that were switched off, cleared or moved. No line shows that this is why other lines are missing.">
+      <div className="grid items-start border-2 border-ink bg-white lg:grid-cols-2">
         {claims.map((c) => <Finding key={c.id} claim={c} {...shared} />)}
       </div>
     </Section>

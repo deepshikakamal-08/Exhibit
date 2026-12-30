@@ -57,7 +57,7 @@
 - Gap: id, source, kind (record_number|silence|orphan), after_event, before_event, missing_count, note, evidence[]
 - Claim: id, stage (entry|action|impact), text, status (corroborated|single_source|not_proven),
   evidence[], gaps[], attack_ids[], why,
-  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain in Windows files), review (true: unusual, but nothing marks it as an attack)
+  topic (guessing|login|view|edit|download, for the main facts; unusual, for an amount or hour that stands out; spraying|tickets|shares|files|connections|chain|logging in Windows files), review (true: unusual, but nothing marks it as an attack)
 - Assessment: verdict (attack|review|nothing|unknown), reasons[], note. "unknown" means a log is lost
 - process record_no and firewall seq are independent counters. Never assume they are equal.
 - Every gap note allows for both causes: "deleted or never logged".
@@ -107,6 +107,8 @@
 - `windows/chains.py` joins programs by ProcessGuid and ParentProcessGuid, and by a file that one wrote (Sysmon 11) and another ran. Never by time, account or process number.
   It starts at programs that a rule marked. `chains` in the case holds the steps, the claim has topic chain and is always `review`. The desktop and services
   (`STARTS_EVERYTHING`) are followed only if an ordinary program started them. "Link not recorded" is said where a link is not written.
+- `parsers/logging_changes.py` knows single lines, `windows/logging_off.py` joins them. A command (4688, Sysmon 1) never shows that it worked, so it does not raise a label.
+  Topic logging is always `review`, has its own section below the assessment, and is never said to be the cause of a gap.
 - `patterns.py` `many_files()`: one program changes 100 user files in 60 seconds. Only "needs review", a first file sync looks the same.
 - `defence.py` (Defence Mode) lists innocent explanations for each main finding: fits, weakened or ruled_out. It runs after the claims
   and only reads them. "Weakened" and "ruled out" always cite lines. If nothing speaks against an explanation, it says so.

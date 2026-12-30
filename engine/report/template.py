@@ -47,14 +47,15 @@ def items(case):
     add("summary", VERDICT[case["assessment"]["verdict"]])
     lost = [x for x in claims if any(x["text"].startswith(f"The {LOG_NAMES[s['source']]} {s['state']}.") for s in case["lost_logs"])]
     main = [x for x in claims if case["assessment"]["verdict"] != "attack" or not x["review"]]
-    leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] not in (instructions.TOPIC, "sigma")], stage) for stage in LEAD]
+    leads = [_lead([x for x in main if x["stage"] == stage and x["topic"] not in (instructions.TOPIC, "sigma", "logging")], stage) for stage in LEAD]
     hidden = [x for x in claims if x["topic"] == instructions.TOPIC]
     unusual = [x for x in main if x["topic"] == "unusual"][:MOST_UNUSUAL]
     matches = [x for x in claims if x["topic"] == "sigma"][:MOST_RULES]
+    switched_off = [x for x in claims if x["topic"] == "logging"][:MOST_RULES]
     second = case.get("ml", NO_ML)
     if second["state"] == "agree":
         add("summary", second["text"])
-    for x in {x["id"]: x for x in [*lost, *unusual, *leads, *matches, *hidden] if x}.values():
+    for x in {x["id"]: x for x in [*lost, *switched_off, *unusual, *leads, *matches, *hidden] if x}.values():
         add_claim("summary", x)
     open_claims = [x for x in claims if x["status"] == "not_proven"]
     if len(open_claims) < len(claims):

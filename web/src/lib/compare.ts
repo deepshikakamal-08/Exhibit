@@ -66,9 +66,12 @@ export function headline(claims: Claim[], stage: Stage): Claim | undefined {
 /** Text that looks like an instruction to an AI has a section of its own, whatever the assessment is. */
 export const aiText = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "ai_text");
 
+/** Logging that was switched off, cleared or moved. Shown right below the assessment. */
+export const loggingOff = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "logging");
+
 /** Matches of public rules are leads. They have a section of their own, so nobody reads them as what happened. */
 export const ruleMatches = (c: Case): Claim[] => c.claims.filter((x) => x.topic === "sigma");
 
 /** The cards tell one story. Next to a likely attack, unusual activity by others is shown in its own section. */
 export const onCards = (c: Case): Claim[] =>
-  c.claims.filter((x) => x.topic !== "ai_text" && x.topic !== "sigma" && (c.assessment.verdict !== "attack" || !x.review));
+  c.claims.filter((x) => x.topic !== "ai_text" && x.topic !== "sigma" && x.topic !== "logging" && (c.assessment.verdict !== "attack" || !x.review));
