@@ -133,3 +133,10 @@ The longest has **26 programs**, and all 25 links between them are written in th
 - The new checks for logging that is switched off and for remote service control have nothing to work on here: no such command is among the 767 program starts
   of all computers, and these logs hold no Security or System log
 - No link was made by "wrote a file, then it ran", because these logs hold no file-create events (Sysmon 11)
+
+## All computers again, after the changes (30 December)
+- The times of we8105desk are now the same as in the run with one computer. The 51 seconds are only shown: "its clock is 51 seconds behind that of we9041srv.
+  It is not known which of the two is right, so the times stay as logged"
+- No clock note contradicts itself any more
+- Five chains are shown. The longest has 27 programs on the web server we1149srv and begins with `w3wp.exe`. It was not compared with a write-up. The chain on we8105desk is the same 26 programs
+- 650 s and 3.0 GB, against 480 s before. Old and new code took the same time side by side on an invented file (69 and 71 s), so we put this down to the laptop
